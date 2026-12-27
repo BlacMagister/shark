@@ -1,5 +1,4 @@
 import './style.css'
-import { Ocean } from './ocean.js'
 import { Current } from './effects.js'
 import { checkpoint, restoreHunt, forgetHunt } from './resume.js'
 import { Hunt } from './hunt.js'
@@ -92,7 +91,7 @@ function render(next, animate = true) {
   if (mode === 'home') home.innerHTML = ui.homepage(p, mobile, saved?.game.level)
   else home.replaceChildren()
   if (mode === 'guide') overlay.innerHTML = ui.guide()
-  if (mode === 'settings') overlay.innerHTML = ui.settings(p, mobile)
+  if (mode === 'settings') overlay.innerHTML = ui.settings(p, mobile, ocean.compat)
   if (mode === 'skins') overlay.innerHTML = ui.wardrobe(skin, p)
   if (mode === 'journal') overlay.innerHTML = ui.journal(index, p)
   if (mode === 'choice') overlay.innerHTML = ui.evolve(sim)
@@ -197,14 +196,11 @@ function onEvent(e) {
       buzz(23)
       if (sim.level === 4) headline(zones[1].name, 'Level 4 · ' + zones[1].depth, 3.35)
       else headline(skillList[e.id].name, 'Kemampuan baru')
-      if (sim.level === 2 || (!sim.knots && sim.level === 6))
-        hint(
-          icon('knot') + 'Berenang melingkar sampai jejakmu bertemu untuk membuat <b>Simpul Arus</b>.',
-          6.8,
-        )
+      if (!sim.knots && (sim.level === 2 || sim.level === 6)) hint(ui.knotLesson, 6.8)
       render('play')
       break
     case 'knot':
+      if (state.hint.querySelector('.knot-lesson')) state.hint.hidden = true
       p.knots++
       dirty = true
       if (p.knots === 5) notify('Corak Ametis terbuka')
@@ -498,10 +494,28 @@ async function bootGame() {
   document.body.classList.add(mobile ? 'mobile' : 'desktop')
   current = new Current(q('#effects'))
   startControls()
+  const canvas = q('#ocean')
+  let context
   try {
-    ocean = new Ocean(q('#ocean'), p.quality)
+    context = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: true,
+      powerPreference: 'high-performance',
+      stencil: false,
+    })
+  } catch {
+    /* Some WebViews block WebGL contexts. */
+  }
+  try {
+    if (context) {
+      const { Ocean } = await import('./ocean.js')
+      ocean = new Ocean(canvas, p.quality, { context })
+    } else {
+      const { PaintedOcean } = await import('./compat.js')
+      ocean = new PaintedOcean(canvas, p.quality, p.skin)
+    }
   } catch (err) {
-    failure('Grafis 3D memerlukan WebGL 2. Buka dengan Chrome Android atau Safari iOS terbaru.', err)
+    failure('Grafis belum siap. Periksa koneksi lalu coba lagi.', err)
     return
   }
   q('#ocean').addEventListener('webglcontextlost', (e) => {
@@ -530,6 +544,12 @@ async function bootGame() {
     }, 500)
     await all
     ready = true
+    // Keep the first frame independent of optional offline storage.
+    if (import.meta.env.PROD && mobile && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register(ocean.compat ? './sw.js?compat' : './sw.js', { scope: './', updateViaCache: 'none' })
+        .catch(() => {})
+    }
     if (waitingFor && mode === 'home') handleAction(waitingFor)
   } catch (err) {
     failure('Aset laut belum termuat. Periksa koneksi lalu coba lagi.', err)

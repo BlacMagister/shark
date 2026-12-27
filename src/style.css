@@ -866,6 +866,49 @@ body.desktop .quick {
   bottom: 23%;
   z-index: 2;
 }
+.knot-lesson {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  max-width: 290px;
+}
+.knot-lesson svg {
+  width: 46px;
+  flex-shrink: 0;
+}
+.knot-path {
+  animation: trace-path 2.36s linear infinite;
+  transform: scaleY(-1);
+  transform-origin: center;
+}
+.knot-point {
+  animation: swim-circle 2.36s linear infinite;
+  transform-origin: center;
+}
+@keyframes trace-path {
+  0% {
+    stroke-dashoffset: 138.23;
+  }
+  78%,
+  92% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes swim-circle {
+  0% {
+    transform: rotate(0);
+  }
+  78%,
+  100% {
+    transform: rotate(-360deg);
+  }
+}
 #hint .icon {
   margin-right: 7px;
   color: var(--gold);

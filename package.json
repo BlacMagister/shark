@@ -5,13 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "models": "blender --background --factory-startup -t 3 --python-exit-code 1 --python art/bestiary.py",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "refraction": "node art/light.mjs",
-    "qr": "node scripts/scan.mjs"
+    "qr": "node scripts/scan.mjs",
+    "test:offline": "node tests/offline.mjs",
+    "poses": "node art/bake.mjs",
+    "test:graphics": "node tests/graphics.mjs",
+    "test:gesture": "node tests/gesture.mjs"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "6.0.1",

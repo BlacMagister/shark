@@ -1,12 +1,14 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clamp, damp, seeded } from './loop.js'
-import { types, zones, skins } from './catalog.js'
+import { types, skins } from './catalog.js'
+import { composition, crop, seascape, visitors } from './stage.js'
 import { finishMesh, plate, plankton } from './water.js'
 
-const TAU = Math.PI * 2
 const temp = new T.Object3D()
 const origin = new T.Vector3()
+const reefBounce = new T.Color(0x7daed3)
+const ventBounce = new T.Color(0xff8f68)
 const lengths = {
   Niskala: 3.42,
   NiskalaLite: 3.42,
@@ -40,11 +42,12 @@ function setPose(ob, x, y, z, yaw, pitch, roll, length, key) {
 }
 
 export class Ocean {
-  constructor(canvas, quality) {
+  constructor(canvas, quality, { alpha = false, context = null } = {}) {
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: false,
+      alpha,
+      context,
       powerPreference: 'high-performance',
       stencil: false,
     })
@@ -64,7 +67,6 @@ export class Ocean {
     this.time = 0
     this.distance = 0
     this.blend = 0
-    this.viewAngle = 0
     this.prepareLights()
     this.shared = {
       uLive: { value: 0 },
@@ -175,17 +177,26 @@ export class Ocean {
   }
   async ensurePlate(zone) {
     this.zone = zone
-    const file = zones[zone].file + (zone === 0 && this.wide ? '-wide' : '') + '.webp'
+    const file = seascape(zone, this.wide)
     this.targetPlate = file
     const map = await this.texture(file)
     if (this.targetPlate !== file) return
     const p = this.bg.material.uniforms
-    p.uImage.value = map
+    const last = p.uImage.value
+    if (last !== map) {
+      if (p.uPrior.value && p.uPrior.value !== map) p.uPrior.value.dispose()
+      // Cross the thermocline only on a dive, never on viewport changes.
+      const dive = last && this.activeZone + 1 === zone && this.activeWide === this.wide && !this.simple
+      p.uPrior.value = dive ? last : null
+      p.uPriorFrame.value.copy(p.uFrame.value)
+      p.uCross.value = dive ? 0 : 1
+      if (last && !dive) last.dispose()
+      this.activeZone = zone
+      this.activeWide = this.wide
+      p.uImage.value = map
+    }
     const { width, height } = map.image
-    const ratio = this.w / this.h / (width / height)
-    // Extra breathing room at either edge lets the camera drift naturally.
-    const x = ratio < 1 ? Math.pow(ratio, 0.68) : 1
-    const y = ratio >= 1 ? Math.pow(1 / ratio, 0.7) : 1
+    const [x, y] = crop(this, width, height)
     p.uFrame.value.set(x * 0.955, y * 0.955)
     p.uSun.value.set(zone === 1 ? 0.26 : 0.72, zone === 1 ? 0.89 : 0.952)
   }
@@ -309,6 +320,16 @@ export class Ocean {
       }
       school.instanceMatrix.needsUpdate = true
     }
+    if (run && !this.simple && depth < 2) {
+      // Mantas travel well behind the hunting plane, in the distant shoal.
+      const cycle = (t * 0.02 - c.x * 0.000035 + 0.041) % 1
+      const x = (((cycle + 1) % 1) - 0.5) * sx * 2.36
+      if (Math.abs(x) < sx * 0.98) {
+        const y = sy * (0.19 + 0.067 * Math.cos(t * 0.24 + c.y * 0.001))
+        this.instance('Pari', x, y, -10, -0.29, 0.14, -0.49, 2.36, t * 1.21, 0.81)
+        this.instance('Pari', x - 1.9, y + 0.61, -11, -0.26, 0.07, -0.53, 1.57, t * 1.39 + 0.48, 0.72)
+      }
+    }
     if (run || compact) return
     for (let i = 0; i < this.peers.length; i++) {
       const v = this.peers[i]
@@ -385,23 +406,7 @@ export class Ocean {
     }
   }
   lounge(t, mode, index, drag) {
-    const inspect = mode === 'journal' || mode === 'skins'
-    const wide = this.wide
-    const cx = wide ? 0.182 : -0.032,
-      cy = wide ? 0.022 : 0.008
-    const id = types[index].id
-    const showOther = mode === 'journal' && index > 0
-    const large = wide
-      ? Math.min(this.sx * 0.557, this.sy * 1.207)
-      : Math.min(this.sx * 0.934, this.sy * 0.543)
-    const tall = id === 'Lepu' || id === 'Kepe' || id === 'Botana' || id === 'Napoleon'
-    const length = inspect
-      ? wide
-        ? Math.min(this.sx * 0.485, this.sy * (tall ? 0.615 : 0.898))
-        : Math.min(this.sx * 0.688, this.sy * (tall ? 0.34 : 0.585))
-      : large
-    const x = (inspect ? (wide ? -0.195 : 0) : cx) * this.sx + Math.sin(t * 0.41) * 0.119
-    const y = (inspect ? (wide ? -0.047 : 0.092) : cy) * this.sy + Math.cos(t * 0.86) * 0.139
+    const { inspect, id, showOther, length, x, y } = composition(this, t, mode, index)
     const yaw = -Math.PI + 0.396 + Math.sin(t * 0.572) * 0.094 + (inspect ? drag : 0)
     const pitch = 0.078 + 0.041 * Math.sin(t * 0.71)
     const roll = -0.17 + 0.082 * Math.sin(t * 0.83)
@@ -428,10 +433,18 @@ export class Ocean {
     this.shared.uLive.value = run ? 1 : 0
     this.sun.intensity = 2.47 - this.blend * 1.27
     this.hemisphere.intensity = 1.59 - this.blend * 0.25
+    this.hemisphere.groundColor.lerpColors(reefBounce, ventBounce, Math.max(0, this.blend * 2 - 1) * 0.51)
     this.backLight.intensity = 2.1 + this.blend * 0.77
     const c = run?.camera || origin
     const bg = this.bg.material.uniforms
     bg.uPlay.value = run ? 1 : 0
+    if (bg.uCross.value < 1) {
+      bg.uCross.value = Math.min(1, bg.uCross.value + dt * 0.88)
+      if (bg.uCross.value === 1) {
+        bg.uPrior.value.dispose()
+        bg.uPrior.value = null
+      }
+    }
     bg.uOffset.value.set(
       0.019 * Math.sin(c.x * 0.0012 + t * 0.071),
       0.019 * Math.sin(c.y * 0.00121 + t * 0.084),
@@ -452,32 +465,6 @@ export class Ocean {
     }
     this.renderer.render(this.scene, this.camera)
   }
-}
-
-function visitors() {
-  // Keep the upper third clear for the wordmark on short phone displays.
-  return [
-    [-1, 0.465, 0.128, 'Teri'],
-    [1, 0.372, -0.139, 'Botana'],
-    [1, 0.451, 0.163, 'Kepe'],
-    [-1, 0.31, -0.197, 'Kepe'],
-    [-1, 0.419, -0.278, 'Botana'],
-    [1, 0.458, -0.232, 'Teri'],
-    [1, 0.353, 0.135, 'Botana'],
-    [-1, 0.426, 0.179, 'Kepe'],
-    [-1, 0.419, 0.099, 'Teri'],
-    [-1, 0.34, -0.231, 'Teri'],
-    [1, 0.306, -0.18, 'Teri'],
-    [1, 0.468, -0.08, 'Teri'],
-  ].map(([side, x, y, id], i) => ({
-    side,
-    x,
-    y,
-    id,
-    speed: 0.23 + 0.021 * (i % 4),
-    phase: i * 1.85,
-    len: (id === 'Teri' ? 0.335 : 0.572) + 0.074 * Math.cos(i * 5),
-  }))
 }
 
 function shoal() {

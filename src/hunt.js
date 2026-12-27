@@ -3,7 +3,7 @@ import { clamp, closeLoop, contains, damp, dist, seeded, turn } from './loop.js'
 
 export const goals = [0, 54, 94, 150, 217, 286, 363, 449, 537, 0]
 const TAU = Math.PI * 2
-const sizeAt = (level) => 231 + level * 17
+export const sizeAt = (level) => 231 + level * 17
 const fishLength = (rank, level) => {
   if (rank === 9) return 485
   if (rank > level) return sizeAt(level) * (1.18 + 0.075 * Math.min(3, rank - level - 1))
@@ -230,7 +230,7 @@ export class Hunt {
     this.camera.y = clamp(this.camera.y, p.y - 127, p.y + 127)
     const path = this.trail
     while (path.length && path[0].time < this.clock - this.threadTime) path.shift()
-    if (!path.length || dist(path.at(-1), p) > 15) {
+    if (!path.length || dist(path[path.length - 1], p) > 15) {
       path.push({ x: p.x, y: p.y, time: this.clock })
       const area = closeLoop(path)
       if (area) this.knot(area)

@@ -27,7 +27,7 @@ export function contains(path, p, margin = 0) {
 }
 export function closeLoop(trail) {
   if (trail.length < 12) return null
-  const tip = trail.at(-1)
+  const tip = trail[trail.length - 1]
   // Integrate signed area in tip-relative space; a U-turn must not fire a knot.
   let area2 = 0,
     perimeter = 0

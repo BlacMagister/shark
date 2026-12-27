@@ -219,6 +219,9 @@ export function plate(shared) {
     uniforms: {
       ...shared,
       uImage: { value: null },
+      uPrior: { value: null },
+      uPriorFrame: { value: new T.Vector2(1, 1) },
+      uCross: { value: 1 },
       uRatio: { value: 1 },
       uOffset: { value: new T.Vector2() },
       uFrame: { value: new T.Vector2(1, 1) },
@@ -235,6 +238,9 @@ export function plate(shared) {
     fragmentShader: /* glsl */ `
       varying vec2 vScreen;
       uniform sampler2D uImage;
+      uniform sampler2D uPrior;
+      uniform vec2 uPriorFrame;
+      uniform float uCross;
       uniform sampler2D uWater;
       uniform vec2 uSun;
       uniform float uTime;
@@ -247,6 +253,12 @@ export function plate(shared) {
         // The far environment stays rigid. Moving shafts and scattered light are separate.
         vec2 uv=(vScreen-.5)*uFrame+.5+uOffset;
         vec3 c=texture2D(uImage,uv).rgb;
+        if (uCross<1.) {
+          vec3 old=texture2D(uPrior,(vScreen-.5)*uPriorFrame+.5+uOffset).rgb;
+          float front=1.44*uCross-.22-vScreen.y+.042*sin(vScreen.x*7.+uTime*.84);
+          float f=smoothstep(-.175,.175,front);
+          c=mix(old,c,f)+f*(1.-f)*vec3(.012,.096,.114);
+        }
         vec2 fromSun=(uv-uSun)*vec2(uRatio,1.);
         float ray=fromSun.x/(.115+abs(fromSun.y));
         float shafts=sin(8.1*ray+uTime*.27)+.54*sin(ray*13.7-uTime*.32)+.32*sin(ray*31.+uTime*.67);

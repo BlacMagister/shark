@@ -75,7 +75,7 @@ function option(p, key, caption, description = '') {
   return `<button data-action="pref:${key}" class="pref" role="switch" aria-checked="${p[key]}">
     <span>${caption}${description ? `<small>${description}</small>` : ''}</span><i></i></button>`
 }
-export function settings(p, mobile) {
+export function settings(p, mobile, compat = false) {
   return `<section class="panel settings">${close()}${title('Niskala', 'Pengaturan')}
     <div class="pref-group">
       ${option(p, 'music', 'Musik')}
@@ -95,11 +95,25 @@ export function settings(p, mobile) {
           )
           .join('')}
       </div>
-      <p class="caption">${p.quality === 'auto' ? 'Resolusi dan bayangan mengikuti kinerja perangkat.' : p.quality === 'low' ? 'Resolusi lebih ringan tanpa bayangan dinamis.' : 'Detail dan bayangan tertinggi. Lebih boros baterai.'}</p>
+      <p class="caption">${compat ? 'WebGL 2 tidak aktif. Kualitas mengatur ketajaman gambar dari model 3D.' : p.quality === 'auto' ? 'Resolusi dan bayangan mengikuti kinerja perangkat.' : p.quality === 'low' ? 'Resolusi lebih ringan tanpa bayangan dinamis.' : 'Detail dan bayangan tertinggi. Lebih boros baterai.'}</p>
     </div>
     <button class="text-btn" data-action="close">Selesai</button>
   </section>`
 }
+export const knotLesson = `<span class="knot-lesson">
+  <svg viewBox="0 0 56 56" aria-hidden="true">
+    <circle cx="28" cy="28" r="22" fill="#00475b" stroke="#77efeb55" stroke-dasharray="2 4"/>
+    <g fill="#ffda8b">
+      <path d="M14 19l4 2q6-5 12 0-6 6-12 1l-4 2z"/>
+      <path d="M26 26l4 2q6-5 12 0-6 6-12 1l-4 2z"/>
+      <path d="M16 32l4 2q6-5 12 0-6 6-12 1l-4 2z"/>
+    </g>
+    <circle class="knot-path" cx="28" cy="28" r="22" fill="none" stroke="#70fff1" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="138.23"/>
+    <path class="knot-point" fill="#fff" d="M50 13l-5 12 5-3 5 3z" />
+  </svg>
+  <span><b>Simpul Arus</b><br>Putar arah renang sampai hiu memotong jejaknya.</span>
+</span>`
+
 export function guide() {
   const chapters = [
     [
@@ -115,7 +129,7 @@ export function guide() {
     [
       'knot',
       'Buat Simpul Arus',
-      'Berenang melingkar hingga memotong jejakmu. Ikan kecil terjerat, predator tertegun. Tangkap tiga sekaligus untuk memulihkan satu nyawa.',
+      'Berenang melingkar sampai memotong jejakmu. Mangsa memberi 50% XP ekstra dan predator tertegun. Jerat tiga ikan untuk memulihkan satu nyawa.',
     ],
     [
       'fin',

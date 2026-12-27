@@ -14,7 +14,13 @@ Berenang sebagai hiu berbintik cahaya dari Teluk Cahaya menuju Gerbang Karang da
 - Pilih kemampuan saat mencapai level 2, 4, 6, dan 8. Di level 9, lingkari Sang Busur, lalu gigit sebelum ia siuman.
 - Buka **Jurnal Laut** untuk memutar model tiap jenis ikan. Kumpulkan empat corak lewat perburuan, simpul, dan kemenangan.
 
-Permainan berjalan di perangkat Android dan iOS/iPadOS dengan WebGL 2 aktif. Desktop menampilkan pratinjau 3D dan kode QR. Tidak perlu akun atau instalasi. Rekor, corak, pengaturan, dan sesi yang terputus disimpan di penyimpanan lokal per browser selama diizinkan. Menghapus data situs akan menghapus progres.
+## Perangkat dan penyimpanan
+
+Buka tautan di Chrome Android atau Safari iOS/iPadOS terbaru. Tidak perlu akun atau instalasi. Di desktop, menu menampilkan kode QR untuk membuka game di ponsel.
+
+- Browser dengan WebGL 2 menampilkan model 3D secara langsung. Jika WebGL 2 dinonaktifkan, game memakai 312 pose yang dirender dari model Blender yang sama. Gerakan, kemampuan, aturan, dan kontrol tetap sama.
+- Rekor, jurnal, corak, pengaturan, dan perburuan yang terputus tersimpan di browser jika diizinkan. Menghapus data situs akan menghapus progres.
+- Setelah pemuatan pertama dan penyimpanan aset selesai, game bisa dibuka kembali tanpa jaringan pada browser yang mendukung service worker. Mode hemat data, penyimpanan terbatas, atau mode privat bisa membatasi penyimpanan luring.
 
 ## Grafis dan suara
 
@@ -39,11 +45,18 @@ Untuk menguji lewat browser lokal, jalankan server pratinjau di atas. Gunakan te
 
 ```sh
 npx playwright install chromium webkit
-GAME_URL=http://127.0.0.1:4173/ npm run test:browser
-BROWSER=webkit GAME_URL=http://127.0.0.1:4173/ npm run test:browser
+npm run test:browser
+BROWSER=webkit npm run test:browser
+npm run test:graphics
+npm run test:gesture
+npm run test:offline
+COMPAT=1 BROWSER=webkit npm run test:offline
 ```
 
+Pengujian browser menggunakan `http://127.0.0.1:4173/` secara default. Variabel `GAME_URL` dapat diarahkan ke situs yang telah dipublikasikan. Pengujian luring memakai salinan `dist/` di server terpisah, lalu mematikan server sebelum membuka ulang game. Pengujian gerakan memakai peristiwa sentuhan Chromium di pengaturan grafis cadangan. Pengujian grafis memeriksa ukuran buffer gambar dan peta bayangan WebGL.
+
 - `npm run models` membangun ulang berkas Blender dan GLB dengan Blender 4.3.2.
+- `npm run poses` membuat ulang pose cadangan dari model dan shader menggunakan Chromium. Jalankan setelah memperbarui model.
 - `npm run refraction` membuat peta pembiasan cahaya.
 - `npm run qr` memperbarui kode QR untuk alamat GitHub Pages.
 

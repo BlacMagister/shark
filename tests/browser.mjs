@@ -3,14 +3,14 @@
 import { chromium, webkit, devices } from 'playwright'
 import { equal, ok } from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
-import { Hunt } from '../src/hunt.js'
+import { Hunt, sizeAt } from '../src/hunt.js'
 import { paths } from '../src/catalog.js'
 import { checkpoint } from '../src/resume.js'
 
-const url = process.env.GAME_URL || 'http://127.0.0.1:4174/shark/'
+const url = process.env.GAME_URL || 'http://127.0.0.1:4173/'
 const isWebKit = process.env.BROWSER === 'webkit'
 const kind = isWebKit ? 'webkit' : 'chromium'
-const out = 'test-results/' + kind
+const out = 'test-results/' + kind + (process.env.COMPAT ? '-compat' : '')
 await mkdir(out, { recursive: true })
 const browser = await (isWebKit ? webkit : chromium).launch(
   isWebKit
@@ -56,17 +56,19 @@ const setSave = async (data) => {
 function fixture(level, kind) {
   const run = new Hunt(390, 786, () => {}, 75)
   run.level = level
+  run.player.len = sizeAt(level)
   run.clock = 65
   run.started = true
   run.status = kind === 'choice' ? 'choice' : 'sail'
   for (const n of [2, 4, 6, 8])
     if (level > n || (level === n && kind !== 'choice')) run.skills.add(paths[n][0])
+  if (run.skills.has('armor')) run.maxHealth = 4
   run.health = kind === 'loss' ? 1 : 3
   run.eaten = 18
   run.score = 3450
   run.fish = []
   if (kind === 'win') {
-    run.spawn(9, 154, 0, Math.PI).stun = 5
+    run.spawn(9, 216, 132, Math.PI).stun = 5
   } else if (kind === 'loss') {
     const f = run.spawn(level + 1, 158, 0, Math.PI)
     f.age = 6
@@ -90,6 +92,13 @@ try {
     if (!localStorage.getItem('niskala.v1'))
       localStorage.setItem('niskala.v1', JSON.stringify({ quality: 'low' }))
   })
+  if (process.env.COMPAT)
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : get.call(this, type, ...args)
+      }
+    })
   await page.goto(url)
   await boot()
   await capture('01-title')
