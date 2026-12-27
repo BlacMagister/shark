@@ -26,7 +26,7 @@ Buka tautan di Chrome Android atau Safari iOS/iPadOS terbaru. Tidak perlu akun a
 
 - [Niskala.blend](art/Niskala.blend) berisi 15 mesh buatan khusus, termasuk dua tingkat detail hiu, ikan, pari, dan terumbu. [Skrip Blender](art/bestiary.py) membangun geometri, atribut warna, UV, dan material, lalu mengekspor GLB ke [public/models](public/models).
 - Three.js merender material PBR, gerak ekor dan rahang, cahaya permukaan yang dibiaskan, dan bayangan dinamis. Kawanan menggunakan instancing. Latar laut jauh memakai ilustrasi yang dibuat untuk game ini dengan ImageGen. Musik dan suasana air dibuat dengan Sound. Efek interaksi memakai Web Audio.
-- **Otomatis** menyesuaikan resolusi dan bayangan selama bermain. **Ultra** memprioritaskan ketajaman dan bayangan. **Hemat** menggunakan model pemain yang lebih ringan saat berburu dan mematikan bayangan dinamis.
+- **Otomatis** menaikkan kualitas hingga Ultra ketika permainan stabil di 54 FPS atau lebih selama dua periode pengukuran berturut-turut, dan menurunkannya jika laju gambar merosot. **Ultra** memprioritaskan ketajaman dan bayangan. **Hemat** menggunakan model pemain yang lebih ringan saat berburu dan mematikan bayangan dinamis.
 - Seluruh aset game dilayani oleh situs ini. [Lisensi pustaka dan fon](public/credits.txt).
 
 ## Pengembangan

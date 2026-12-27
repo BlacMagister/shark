@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RenderQuality } from './quality.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clamp, damp, seeded } from './loop.js'
 import { types, skins } from './catalog.js'
@@ -101,10 +102,7 @@ export class Ocean {
     this.scene.add(key, key.target, edge, this.hemisphere)
   }
   setQuality(quality) {
-    this.quality = quality
-    this.adaptive = 0
-    this.frames = 0
-    this.benchmarkTime = 0
+    this.quality = new RenderQuality(quality)
     this.resize(innerWidth, innerHeight)
   }
   resize(width, height) {
@@ -118,21 +116,15 @@ export class Ocean {
     this.camera.aspect = ratio
     this.camera.position.z = (this.sy * 0.5) / Math.tan((this.camera.fov * Math.PI) / 360)
     this.camera.updateProjectionMatrix()
-    const eco = this.quality === 'low' || this.adaptive >= 2
-    const ultra = this.quality === 'ultra'
-    const limit = eco ? 690000 : ultra ? 3650000 : this.adaptive === 1 ? 1030000 : 1840000
-    this.resolution = Math.min(
-      devicePixelRatio || 1,
-      eco ? 1.3 : ultra ? 3 : 2.25,
-      Math.sqrt(limit / (width * height)),
-    )
-    this.renderer.setPixelRatio(this.resolution)
-    this.renderer.setSize(width, height, false)
+    const { pixels, density, shadows } = this.quality.settings
+    const eco = !shadows
+    this.resolution = Math.min(devicePixelRatio || 1, density, Math.sqrt(pixels / (width * height)))
+    this.renderer.setDrawingBufferSize(width, height, this.resolution)
     this.renderer.shadowMap.enabled = !eco
     this.simple = eco
     const sh = this.sun.shadow
-    if (sh.mapSize.x !== (ultra ? 1536 : 1024)) {
-      sh.mapSize.setScalar(ultra ? 1536 : 1024)
+    if (sh.mapSize.x !== shadows) {
+      sh.mapSize.setScalar(shadows)
       sh.map?.dispose()
       sh.map = null
     }
@@ -152,17 +144,7 @@ export class Ocean {
     this.ensurePlate(this.zone || 0).catch(() => {})
   }
   observe(seconds) {
-    if (this.quality !== 'auto' || seconds > 1.5 || !seconds || this.adaptive >= 2) return
-    this.benchmarkTime += seconds
-    this.frames++
-    if (this.benchmarkTime > 2.95 && this.frames >= 9) {
-      if (this.frames / this.benchmarkTime < 32) {
-        this.adaptive++
-        this.resize(this.w, this.h)
-      }
-      this.frames = 0
-      this.benchmarkTime = 0
-    }
+    if (this.quality.observe(seconds)) this.resize(this.w, this.h)
   }
   async texture(path) {
     if (this.maps[path]) return this.maps[path]
