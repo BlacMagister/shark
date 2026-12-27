@@ -1,5 +1,5 @@
-// A real sequence of circular thumb movements. Use the lightweight renderer so
-// a software GPU in CI cannot distort a gesture timed in wall-clock seconds.
+// Drive real touch events with a controlled frame clock. Capturing the trail
+// or running other GPU tests must not leave the joystick held at one angle.
 import { chromium, devices } from 'playwright'
 import { ok, equal } from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -41,6 +41,7 @@ try {
     viewport: { width: 390, height: 786 },
     deviceScaleFactor: 1,
   })
+  await page.clock.install()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript((save) => {
@@ -64,19 +65,17 @@ try {
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2,
     r = box.width * 0.33
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000))
   await touch('touchStart', [{ id: 1, x, y }])
-  const start = performance.now()
-  const period = 2730
   for (let n = 0; n < 72; n++) {
     const a = (n * 2 * Math.PI) / 60
-    const due = start + (n * period) / 60
-    const remaining = due - performance.now()
-    if (remaining > 0) await page.waitForTimeout(remaining)
     await touch('touchMove', [{ id: 1, x: x + r * Math.cos(a), y: y - r * Math.sin(a) }])
+    await page.clock.runFor(46)
     if (n === 46) await page.screenshot({ path: out + '/trail.png' })
   }
   await touch('touchEnd', [])
   await page.screenshot({ path: out + '/knot.png' })
+  await page.clock.resume()
   await tap('pause')
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('niskala.hunt.v1')))
   console.log({ level: after.level, knots: after.knots, clock: after.clock, score: after.score })
