@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 752 160" role="img" aria-label="Niskala">
+  <defs>
+    <linearGradient id="pearl" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff5ce"/><stop offset=".16" stop-color="#fffefa"/>
+      <stop offset=".52" stop-color="#fff"/><stop offset=".77" stop-color="#d4faf9"/><stop offset="1" stop-color="#71cbd8"/>
+    </linearGradient>
+    <linearGradient id="lip" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fef0bc"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#87dce7"/>
+    </linearGradient>
+    <path id="a" fill-rule="evenodd" d="M0 125q11-1 17-14L60 15h2l43 96q6 13 16 14v2H68v-2q13-1 8-13l-6-15q-17-12-38-4l-7 19q-5 12 9 13v2H0ZM37 82q16-5 28 3L51 49Z"/>
+    <g id="letters">
+      <path d="M2 16Q20 21 43 21l73 77-1-59q0-15-15-16v-2h43v2q-14 1-14 15l-1 95q-12-5-24-18L32 42l2 67q0 15 16 16v2H7v-2q13-1 13-16l1-74Q14 23 2 18Z"/>
+      <path d="M153 21h51v2q-14 0-14 14v72q0 15 14 16v2h-51v-2q14-1 14-16V37q0-14-14-14Z"/>
+      <path d="M292 16l-3 31h-2c-1-16-15-21-27-21-17 0-25 14-8 26l26 17c39 27 16 62-22 62q-26 0-38-10l4-28h2c-1 20 15 29 34 28 17-1 24-17 6-29l-28-19c-28-19-18-55 24-55q18 1 32-2Z"/>
+      <path d="M311 21h52v2q-14 0-14 14v72q0 15 14 16v2h-52v-2q14-1 14-16V37q0-14-14-14Zm38 54 42-40q12-12-2-12v-2h50v2q-18 2-29 12l-37 33 43 50q20 25 50 27c-30 6-58-2-80-26Z"/>
+      <use href="#a" x="422"/>
+      <path d="M546 21h52v2q-14 0-14 14v82h18q26 0 39-26h2l-10 34h-87v-2q14-1 14-16V37q0-14-14-14Z"/>
+      <use href="#a" x="628"/>
+    </g>
+  </defs>
+  <use href="#letters" transform="translate(0 5)" fill="#063a57" stroke="#044362" stroke-width="3"/>
+  <use href="#letters" fill="url(#pearl)" stroke="url(#lip)" stroke-width="1.2"/>
+  <path fill="#ffda83" d="m178.5 2 5 8-5 7.8-5-7.8Z"/>
+</svg>

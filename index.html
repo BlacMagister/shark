@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#03233a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="Jadilah hiu Niskala. Buru kawanan kecil, ikat arus menjadi pusaran, dan ungkap rahasia Palung Nyala. Mainkan di browser Android dan iOS."
+    />
+    <meta property="og:title" content="Niskala — Simpul Arus" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://blacmagister.github.io/shark/" />
+    <meta property="og:image" content="https://blacmagister.github.io/shark/cover.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Hiu Niskala berenang di atas terumbu Teluk Cahaya." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      property="og:description"
+      content="Petualangan hiu 3D untuk Android dan iOS. Bentuk simpul dan taklukkan penjaga palung."
+    />
+    <title>Niskala — Simpul Arus</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <style>
+      body {
+        background: #01283e;
+        margin: 0;
+        color: white;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        background: radial-gradient(ellipse at 55% 0, #0c6382, #031d35 66%, #021321);
+        z-index: 50;
+        font:
+          600 14px system-ui,
+          sans-serif;
+      }
+      #boot img {
+        width: 106px;
+      }
+      #boot p {
+        margin: 19px 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="sea">
+      <canvas id="ocean" aria-hidden="true"></canvas>
+      <div id="shade"></div>
+      <canvas id="effects" aria-hidden="true"></canvas>
+      <div id="home" hidden></div>
+      <div id="play" hidden></div>
+      <div id="overlay" hidden></div>
+      <div id="notice" role="status" hidden></div>
+    </main>
+    <div id="boot">
+      <img alt="" src="./crest.svg" />
+      <p id="progress" role="status">Menyelam…</p>
+      <noscript>Aktifkan JavaScript untuk bermain.</noscript>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
