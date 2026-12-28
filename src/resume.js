@@ -54,7 +54,7 @@ export function checkpoint(run, best) {
     status: run.status,
     skills: [...run.skills],
     player: pick(run.player, ['x', 'y', 'heading', 'len', 'cool']),
-    camera: run.camera,
+    camera: pick(run.camera, coords),
     fish: run.fish.filter((f) => !f.dead).map((f) => pick(f, fishKeys)),
     trail: run.trail.slice(-300),
   }

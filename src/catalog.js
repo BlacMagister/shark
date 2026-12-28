@@ -71,9 +71,9 @@ export const types = [
   },
 ]
 export const zones = [
-  { name: 'Teluk Cahaya', depth: '8 m', file: 'teluk' },
-  { name: 'Gerbang Karang', depth: '42 m', file: 'gerbang' },
-  { name: 'Palung Nyala', depth: '280 m', file: 'palung' },
+  { name: 'Teluk Cahaya', depth: '8 m' },
+  { name: 'Gerbang Karang', depth: '42 m' },
+  { name: 'Palung Nyala', depth: '280 m' },
 ]
 export const skillList = {
   trail: { name: 'Sulur cahaya', detail: 'Jejak simpul bertahan 2 detik lebih lama.', icon: 'knot' },

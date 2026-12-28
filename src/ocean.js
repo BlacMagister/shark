@@ -1,40 +1,22 @@
 import * as T from 'three'
 import { RenderQuality } from './quality.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { clamp, damp, seeded } from './loop.js'
+import { buildFish, lengths } from './life/fish.js'
+import { buildJelly, drifters } from './life/jellies.js'
+import { buildReef } from './life/reef.js'
+import { density, isShark, WIDTH, ROWS } from './life/motion.js'
+import { waveField } from './life/waves.js'
+import { damp } from './loop.js'
 import { types, skins } from './catalog.js'
-import { composition, crop, seascape, visitors } from './stage.js'
-import { finishMesh, plate, plankton } from './water.js'
+import { School } from './stage.js'
+import { finishMesh, seascape, plankton, medusae } from './water.js'
 
 const temp = new T.Object3D()
 const origin = new T.Vector3()
 const reefBounce = new T.Color(0x7daed3)
 const ventBounce = new T.Color(0xff8f68)
-const lengths = {
-  Niskala: 3.42,
-  NiskalaLite: 3.42,
-  Barakuda: 2.16,
-  Bara: 3.42,
-  Busur: 4.21,
-  Teri: 2,
-  Kepe: 1.79,
-  Botana: 1.8,
-  Cakalang: 2.07,
-  Lepu: 1.84,
-  Napoleon: 1.86,
-  Pari: 2.94,
-}
-
-function aim(swimmer, heading, dt) {
-  const horiz = Math.cos(heading),
-    vert = Math.sin(heading)
-  const yaw = -Math.atan2(0.115 + vert * vert * 0.17, horiz)
-  swimmer.yaw = damp(swimmer.yaw ?? yaw, yaw, 14, dt)
-  const pitch = clamp(Math.asin(vert), -1.26, 1.26)
-  swimmer.pitch = damp(swimmer.pitch ?? pitch, pitch, 13, dt)
-  return [swimmer.yaw, swimmer.pitch]
-}
-
+const linear = Float32Array.from({ length: 256 }, (_, i) =>
+  i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4,
+)
 function setPose(ob, x, y, z, yaw, pitch, roll, length, key) {
   ob.position.set(x, y, z)
   ob.rotation.set(roll, yaw, pitch, 'YZX')
@@ -60,16 +42,15 @@ export class Ocean {
     r.shadowMap.type = T.PCFShadowMap
     this.scene = new T.Scene()
     this.camera = new T.PerspectiveCamera(37, 1, 0.05, 130)
-    this.maps = {}
+    this.school = new School(this)
+    this.groups = []
     this.models = {}
     this.schools = {}
-    this.loader = new GLTFLoader()
-    this.images = new T.TextureLoader()
-    this.time = 0
-    this.distance = 0
+    const joints = new T.DataTexture(this.school.rig.data, WIDTH, ROWS, T.RGBAFormat, T.FloatType)
     this.blend = 0
     this.prepareLights()
     this.shared = {
+      uJoints: { value: joints },
       uLive: { value: 0 },
       uTime: { value: 0 },
       uAbyss: { value: 0 },
@@ -78,11 +59,10 @@ export class Ocean {
       uSkin: { value: new T.Color(skins[0].color) },
       uShow: { value: 0 },
     }
-    this.bg = plate(this.shared)
+    this.bg = seascape(this.shared)
     this.dust = plankton(this.shared)
     this.scene.add(this.bg, this.dust)
-    this.peers = visitors()
-    this.minnows = shoal()
+    this.minnows = this.school.minnows
     this.setQuality(quality)
   }
   prepareLights() {
@@ -141,73 +121,56 @@ export class Ocean {
     this.dust.material.uniforms.uDensity.value = Math.max(0.75, this.resolution)
     this.dust.geometry.setDrawRange(0, eco ? 208 : 536)
     this.bg.material.uniforms.uRatio.value = ratio
-    this.ensurePlate(this.zone || 0).catch(() => {})
+    this.ensureShore(this.zone || 0)
   }
   observe(seconds) {
     if (this.quality.observe(seconds)) this.resize(this.w, this.h)
   }
-  async texture(path) {
-    if (this.maps[path]) return this.maps[path]
-    const task = this.images.loadAsync('./sea/' + path)
-    this.maps[path] = task
-    try {
-      return await task
-    } catch (e) {
-      delete this.maps[path]
-      throw e
-    }
-  }
-  async ensurePlate(zone) {
-    this.zone = zone
-    const file = seascape(zone, this.wide)
-    this.targetPlate = file
-    const map = await this.texture(file)
-    if (this.targetPlate !== file) return
-    const p = this.bg.material.uniforms
-    const last = p.uImage.value
-    if (last !== map) {
-      if (p.uPrior.value && p.uPrior.value !== map) p.uPrior.value.dispose()
-      // Cross the thermocline only on a dive, never on viewport changes.
-      const dive = last && this.activeZone + 1 === zone && this.activeWide === this.wide && !this.simple
-      p.uPrior.value = dive ? last : null
-      p.uPriorFrame.value.copy(p.uFrame.value)
-      p.uCross.value = dive ? 0 : 1
-      if (last && !dive) last.dispose()
-      this.activeZone = zone
-      this.activeWide = this.wide
-      p.uImage.value = map
-    }
-    const { width, height } = map.image
-    const [x, y] = crop(this, width, height)
-    p.uFrame.value.set(x * 0.955, y * 0.955)
-    p.uSun.value.set(zone === 1 ? 0.26 : 0.72, zone === 1 ? 0.89 : 0.952)
-  }
-  async model(id) {
-    if (this.models[id]) return this.models[id]
-    const gltf = await this.loader.loadAsync('./models/' + id + '.glb')
-    const mesh = gltf.scene.children[0]
-    this.models[id] = mesh.geometry
-    return mesh.geometry
-  }
   async init() {
-    await Promise.all([
-      this.ensurePlate(0),
-      this.texture('refraction.png').then((tex) => {
-        tex.wrapS = tex.wrapT = T.RepeatWrapping
-        this.shared.uWater.value = tex
-      }),
-      this.model('Niskala').then((geo) => {
-        this.hero = finishMesh(new T.Mesh(geo), this.shared, { PLAYER: 1, SHARK: 1 })
-        this.scene.add(this.hero)
-      }),
-    ])
+    const { net, size } = waveField()
+    const noise = new T.DataTexture(net, size, size, T.RGBAFormat)
+    noise.generateMipmaps = true
+    noise.minFilter = T.LinearMipMapLinearFilter
+    noise.magFilter = T.LinearFilter
+    noise.wrapS = noise.wrapT = T.RepeatWrapping
+    noise.needsUpdate = true
+    this.shared.uWater.value = noise
+    this.hero = finishMesh(new T.Mesh(this.model('Niskala')), this.shared, { PLAYER: 1, SHARK: 1 })
+    this.scene.add(this.hero)
     this.ready = true
   }
+  model(id) {
+    if (this.models[id]) return this.models[id]
+    const source =
+      id === 'Ubur' ? buildJelly() : id === 'Taman' || id === 'Palung' ? buildReef(id) : buildFish(id)
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.BufferAttribute(source.xyz, 3))
+    g.setAttribute('normal', new T.BufferAttribute(source.normal, 3))
+    g.setAttribute('uv', new T.BufferAttribute(source.uv, 2))
+    const color = Float32Array.from(source.pigment, (v) => linear[v])
+    g.setAttribute('color', new T.BufferAttribute(color, 3))
+    g.setIndex(new T.BufferAttribute(source.index, 1))
+    this.models[id] = g
+    return g
+  }
+  ensureShore(zone) {
+    if (this.zone === zone && this.shoreWide === this.wide) return
+    const u = this.bg.material.uniforms
+    const tex = new T.CanvasTexture(this.school.horizon.take(zone, this.wide))
+    const old = u.uCliffs.value
+    const dive = old && this.zone + 1 === zone && this.shoreWide === this.wide
+    u.uLagoon.value?.dispose()
+    u.uLagoon.value = dive ? old : null
+    if (old && !dive) old.dispose()
+    u.uCross.value = dive ? 0 : 1
+    u.uCliffs.value = tex
+    this.zone = zone
+    this.shoreWide = this.wide
+  }
   async fauna() {
-    const addSchool = async (id, flags = {}) => {
-      if (this.schools[id]) return
-      const geo = await this.model(id)
-      const count = id === 'Teri' ? 64 : id === 'Pari' ? 3 : 48
+    const addSchool = (id, flags = {}) => {
+      const geo = this.model(id),
+        count = flags.REEF ? 6 : id === 'Pari' ? 3 : 80
       const batch = new T.InstancedMesh(geo, null, count)
       geo.setAttribute(
         'motion',
@@ -218,38 +181,41 @@ export class Ocean {
       batch.count = 0
       this.scene.add(batch)
     }
-    const addReef = async (id) => {
-      if (this.schools[id]) return
-      await addSchool(id, { REEF: 1 })
+    const depth = new T.InstancedMesh(
+      this.model('Kawanan'),
+      new T.MeshBasicMaterial({
+        color: 0x002340,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        side: T.DoubleSide,
+      }),
+      64,
+    )
+    depth.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    depth.frustumCulled = false
+    depth.renderOrder = -1
+    this.silhouettes = depth
+    this.scene.add(depth)
+    this.jelly = medusae(this.model('Ubur'), this.shared)
+    this.scene.add(this.jelly)
+    this.model('NiskalaLite')
+    for (const { id } of types.slice(1)) addSchool(id, isShark(id) ? { SHARK: 1 } : {})
+    addSchool('Pari', { RAY: 1 })
+    addSchool('Taman', { REEF: 1 })
+    addSchool('Palung', { REEF: 1 })
+    this.groups = Object.values(this.schools)
+  }
+  swimmer(id, x, y, z, size, row, tint, growth) {
+    if (id === 'Niskala') {
+      this.hero.visible = true
+      this.hero.geometry =
+        this.simple && this.play && this.models.NiskalaLite ? this.models.NiskalaLite : this.models.Niskala
+      setPose(this.hero, x, y, z, 0, 0, 0, size, id)
+      this.hero.userData.motion.set(row, density(id), tint, growth)
+      return
     }
-    const addDepth = async () => {
-      const geo = await this.model('Kawanan')
-      const depth = new T.InstancedMesh(
-        geo,
-        new T.MeshBasicMaterial({
-          color: 0x00314b,
-          transparent: true,
-          opacity: 0.38,
-          depthWrite: false,
-          side: T.DoubleSide,
-        }),
-        64,
-      )
-      depth.instanceMatrix.setUsage(T.DynamicDrawUsage)
-      depth.frustumCulled = false
-      depth.renderOrder = -1
-      this.silhouettes = depth
-      this.scene.add(depth)
-    }
-    await Promise.all([
-      addDepth(),
-      ...types.slice(1).map((t, i) => addSchool(t.id, i >= 7 ? { SHARK: 1 } : {})),
-      addSchool('Pari', { RAY: 1 }),
-      addReef('Taman'),
-      addReef('Palung'),
-      this.model('NiskalaLite'),
-    ])
-    this.loaded = true
+    this.instance(id, x, y, z, 0, 0, 0, size, row, density(id), tint)
   }
   instance(id, x, y, z, yaw, pitch, roll, length, phase, flex, tint = 0) {
     const batch = this.schools[id]
@@ -259,7 +225,7 @@ export class Ocean {
     batch.geometry.attributes.motion.setXYZW(batch.count, phase, flex, tint, 0)
     batch.count++
   }
-  decorate(t, run, compact) {
+  decorate(t, run) {
     const sx = this.sx,
       sy = this.sy,
       c = run?.camera || origin
@@ -273,7 +239,26 @@ export class Ocean {
       let x = (i ? 1 : -1) * sx * 0.475 * zoom
       if (run) x = ((((x - c.x * 0.005 + span * 0.5) % span) + span) % span) - span * 0.5
       const y = (-sy * 0.5 - (run ? 0.95 : 0.68) + Math.sin(c.y * 0.003 + 1.4 * i) * 0.28) * zoom
-      this.instance(id, x, y, dz, i === 1 ? -0.3 : 0.48, 0, i ? 0.12 : -0.08, 3.9, t, 0.1)
+      this.instance(id, x, y, dz, i === 1 ? -0.3 : 0.48, 0, i ? 0.12 : -0.08, 3.44, t, 0.1)
+    }
+    if (this.jelly) {
+      const jelly = this.jelly
+      jelly.count = 0
+      drifters(t, c, depth, (i, x, y, size, phase) => {
+        const z = -4.7 - 0.36 * i,
+          reach = 1 - z / this.camera.position.z
+        temp.position.set(x * sx * reach, y * sy * reach, z)
+        temp.rotation.set(0.25, 0.76 * Math.sin(phase * 0.53), 0.126 * Math.sin(t + i))
+        temp.scale.setScalar(size * reach * 0.91)
+        temp.updateMatrix()
+        jelly.setMatrixAt(jelly.count, temp.matrix)
+        jelly.geometry.attributes.phase.setX(jelly.count++, phase)
+      })
+      jelly.visible = jelly.count > 0
+      if (jelly.visible) {
+        jelly.instanceMatrix.needsUpdate = true
+        jelly.geometry.attributes.phase.needsUpdate = true
+      }
     }
     if (this.silhouettes) {
       const school = this.silhouettes
@@ -302,113 +287,16 @@ export class Ocean {
       }
       school.instanceMatrix.needsUpdate = true
     }
-    if (run && !this.simple && depth < 2) {
-      // Mantas travel well behind the hunting plane, in the distant shoal.
-      const cycle = (t * 0.02 - c.x * 0.000035 + 0.041) % 1
-      const x = (((cycle + 1) % 1) - 0.5) * sx * 2.36
-      if (Math.abs(x) < sx * 0.98) {
-        const y = sy * (0.19 + 0.067 * Math.cos(t * 0.24 + c.y * 0.001))
-        this.instance('Pari', x, y, -10, -0.29, 0.14, -0.49, 2.36, t * 1.21, 0.81)
-        this.instance('Pari', x - 1.9, y + 0.61, -11, -0.26, 0.07, -0.53, 1.57, t * 1.39 + 0.48, 0.72)
-      }
-    }
-    if (run || compact) return
-    for (let i = 0; i < this.peers.length; i++) {
-      const v = this.peers[i]
-      if (this.simple && i > 7) break
-      const side = v.side
-      const orbit = t * v.speed + v.phase
-      const x = side * (v.x + 0.061 * Math.sin(orbit)) * sx
-      const y = (v.y + Math.sin(orbit * 2.1) * 0.013) * sy
-      const turn = side * Math.cos(orbit)
-      const yaw = -Math.PI * 0.5 + 1.34 * Math.tanh(turn * 4)
-      this.instance(v.id, x, y, -0.8, yaw, 0.11 * Math.sin(orbit * 2.1), 0.09, v.len, t * 4.8 + i, 1)
-    }
-    const rayX = (((t * 0.024 + 0.079) % 1) - 0.5) * sx * 1.64
-    this.instance(
-      'Pari',
-      rayX,
-      sy * (-0.165 + 0.026 * Math.cos(t * 0.24)),
-      -6,
-      -0.19,
-      0.08,
-      -0.75,
-      2.24,
-      t * 1.31,
-      0.8,
-    )
   }
-  live(run, dt) {
-    const p = run.player,
-      c = run.camera
-    const [yaw, pitch] = aim(p, p.heading, dt)
-    const swimRate = Math.min(1.88, Math.hypot(p.vx, p.vy) / 315)
-    this.distance += dt * (2.9 + 4.39 * swimRate)
-    this.hero.geometry =
-      this.simple && this.models.NiskalaLite ? this.models.NiskalaLite : this.models.Niskala
-    setPose(
-      this.hero,
-      (p.x - c.x) * 0.01,
-      (p.y - c.y) * 0.01,
-      0.16,
-      yaw,
-      pitch,
-      0.077 * Math.sin(this.distance),
-      p.len * 0.01,
-      'Niskala',
-    )
-    const bite = Math.sin((Math.PI * p.bite) / 0.24)
-    this.hero.userData.motion.set(this.distance, 0.79 + swimRate * 0.61, bite, (run.level - 1) * 0.125)
-    this.shared.uFlash.value =
-      p.invuln > 0 ? 0.09 + 0.07 * Math.sin(this.time * 22) : p.burst > 0 ? 0.2 : bite * 0.077
-    for (const f of run.fish) {
-      const x = (f.x - c.x) * 0.01,
-        y = (f.y - c.y) * 0.01
-      const size = f.len * 0.01
-      if (Math.abs(x) > this.sx * 0.5 + size * 0.74 || Math.abs(y) > this.sy * 0.5 + size * 0.6) continue
-      const [yaw, pitch] = aim(f, f.heading, dt)
-      const danger = f.rank > run.level || f.rank === 9
-      const rate = f.stun > 0 ? 1.2 : 2.7 + Math.min(6.1, f.speed * 0.024)
-      f.tail = (f.tail || f.seed) + dt * rate
-      const flex = f.stun > 0 ? 0.18 : f.alert ? 1.46 : 1
-      const mark = f.stun > 0 ? 0.92 : danger ? (f.alert ? -1 : -0.34) : 0
-      this.instance(
-        types[f.rank].id,
-        x,
-        y,
-        -0.116 - 0.011 * (f.id % 4),
-        yaw,
-        pitch,
-        (f.stun > 0 ? 0.38 : 0.059) * Math.sin(f.tail),
-        size,
-        f.tail,
-        flex,
-        mark,
-      )
-    }
-  }
-  lounge(t, mode, index, drag) {
-    const { inspect, id, showOther, length, x, y } = composition(this, t, mode, index)
-    const yaw = -Math.PI + 0.396 + Math.sin(t * 0.572) * 0.094 + (inspect ? drag : 0)
-    const pitch = 0.078 + 0.041 * Math.sin(t * 0.71)
-    const roll = -0.17 + 0.082 * Math.sin(t * 0.83)
-    this.hero.visible = !showOther
-    this.shared.uFlash.value = 0
-    if (showOther) {
-      this.instance(id, x, y, 0, yaw, pitch, roll, length, t * 2.49, 0.83)
-    } else {
-      this.hero.geometry = this.models.Niskala
-      setPose(this.hero, x, y, 0, yaw, pitch, roll, length, 'Niskala')
-      this.hero.userData.motion.set(t * 2.37, 0.646, 0.026 + 0.026 * Math.cos(2.37 * t), 0.21)
-    }
-  }
-  draw(dt, { run = null, mode, skin = 0, index = 0, drag = 0, halt = false } = {}) {
+  draw(dt, options = {}) {
     if (!this.ready) return
-    const t = (this.time += halt ? 0 : dt)
+    const { run = null, skin = 0, halt = false } = options
+    const t = this.school.t + (halt ? 0 : dt)
     this.shared.uTime.value = t
     const depth = run?.zone || 0
-    if (this.zone !== depth) this.ensurePlate(depth).catch(() => {})
-    this.blend = damp(this.blend, depth * 0.5, 1.55, dt)
+    this.ensureShore(depth)
+    this.play = !!run
+    this.blend = damp(this.blend, depth * 0.5, 2.25, dt)
     this.shared.uAbyss.value = this.blend
     this.shared.uSkin.value.set(skins[skin].color)
     this.shared.uShow.value = skin > 0 ? 1 : 0
@@ -419,49 +307,31 @@ export class Ocean {
     this.backLight.intensity = 2.1 + this.blend * 0.77
     const c = run?.camera || origin
     const bg = this.bg.material.uniforms
-    bg.uPlay.value = run ? 1 : 0
     if (bg.uCross.value < 1) {
-      bg.uCross.value = Math.min(1, bg.uCross.value + dt * 0.88)
+      bg.uCross.value = Math.min(1, bg.uCross.value + dt * 0.94)
       if (bg.uCross.value === 1) {
-        bg.uPrior.value.dispose()
-        bg.uPrior.value = null
+        bg.uLagoon.value.dispose()
+        bg.uLagoon.value = null
       }
     }
     bg.uOffset.value.set(
-      0.019 * Math.sin(c.x * 0.0012 + t * 0.071),
-      0.019 * Math.sin(c.y * 0.00121 + t * 0.084),
+      0.024 * Math.sin(c.x * 0.0012 + t * 0.084),
+      0.026 * Math.sin(c.y * 0.00131 + t * 0.101),
     )
     this.dust.material.uniforms.uDrift.value.set((c.x * 0.01) / this.sx, (c.y * 0.01) / this.sy)
-    const schools = Object.values(this.schools)
-    for (const batch of schools) batch.count = 0
-    this.hero.visible = true
-    this.decorate(t, run, mode !== 'home')
-    if (run) this.live(run, halt ? 0 : dt)
-    else this.lounge(t, mode, index, drag)
-    for (const batch of schools) {
+    for (const batch of this.groups) batch.count = 0
+    this.hero.visible = false
+    this.decorate(t, run)
+    this.school.frame(dt, options)
+    this.shared.uJoints.value.needsUpdate = true
+    this.shared.uFlash.value = this.school.flash
+    for (const batch of this.groups) {
       batch.visible = batch.count > 0
-      if (batch.count) {
+      if (batch.visible) {
         batch.instanceMatrix.needsUpdate = true
         batch.geometry.attributes.motion.needsUpdate = true
       }
     }
     this.renderer.render(this.scene, this.camera)
   }
-}
-
-function shoal() {
-  const random = seeded(179)
-  return Array.from({ length: 61 }, (_, i) => {
-    const direction = i % 2 ? 1 : -1
-    const f = random(),
-      centre = direction > 0 ? 0.03 : -0.33
-    return {
-      direction,
-      bias: centre + 0.326 * f,
-      speed: direction * (0.022 + 0.003 * random()),
-      seed: f * 3 + random() * 0.7,
-      scale: 0.186 + random() * 0.234,
-      y: (random() - 0.5) * 0.068 * (0.44 + f) + 0.04 * Math.cos(f * 3),
-    }
-  })
 }

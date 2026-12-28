@@ -14,11 +14,6 @@ const mime = {
   '.css': 'text/css',
   '.webmanifest': 'application/manifest+json',
   '.html': 'text/html',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.mp3': 'audio/mpeg',
-  '.woff2': 'font/woff2',
-  '.glb': 'model/gltf-binary',
   '.svg': 'image/svg+xml',
 }
 const server = createServer(async (req, res) => {
@@ -57,6 +52,18 @@ try {
     if (!r.ok() && r.status() !== 304) errors.push(r.status() + ' ' + r.url())
   })
   await page.addInitScript(() => {
+    const proto = (window.AudioContext || window.webkitAudioContext).prototype
+    window.nodes = { oscillators: 0, buffers: 0 }
+    for (const [method, key] of [
+      ['createOscillator', 'oscillators'],
+      ['createBuffer', 'buffers'],
+    ]) {
+      const original = proto[method]
+      proto[method] = function (...args) {
+        window.nodes[key]++
+        return original.apply(this, args)
+      }
+    }
     if (!localStorage.getItem('niskala.v1'))
       localStorage.setItem('niskala.v1', JSON.stringify({ quality: 'low' }))
   })
@@ -80,24 +87,47 @@ try {
     const [key] = (await caches.keys()).filter((name) => name.startsWith('niskala:'))
     return (await (await caches.open(key)).keys()).map((r) => r.url)
   })
-  equal(
-    cached.some((path) => path.includes('/poses/')),
-    !!process.env.COMPAT,
-  )
-  equal(
-    cached.some((path) => path.includes('/models/')),
-    !process.env.COMPAT,
-  )
-  equal(
-    cached.some((path) => path.includes('/assets/three-core-')),
-    !process.env.COMPAT,
-  )
+  ok(cached.every((url) => /\/(?:[^/]+\.(js|svg|css|webmanifest))?$/.test(url)))
+  for (const id of ['three-core', 'reef-engine', 'ocean', 'compat', 'shore-worker'])
+    ok(
+      cached.some((url) => url.includes('/assets/' + id + '-')),
+      id,
+    )
+  equal(cached.length, Array.from(files).filter((file) => file !== 'sw.js' && mime[extname(file)]).length)
   console.log('Cached', cached.length, 'game files')
   await new Promise((resolve) => server.close(resolve))
   equal(server.listening, false)
   const response = await page.reload()
   equal(response.status(), 200)
   await wait()
+  const workerURL = cached.find((url) => url.includes('/assets/shore-worker-'))
+  const coastline = await page.evaluate((url) => {
+    if (typeof OffscreenCanvas === 'undefined') return 'synchronous'
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(url, { type: 'module' })
+      const timer = setTimeout(() => {
+        worker.terminate()
+        reject(new Error('Timed out waiting for submerged cliffs'))
+      }, 15000)
+      worker.onmessage = ({ data }) => {
+        clearTimeout(timer)
+        worker.terminate()
+        resolve(data ? [data.width, data.height, data.pixels.length] : 'synchronous')
+      }
+      worker.onerror = (e) => {
+        clearTimeout(timer)
+        worker.terminate()
+        reject(new Error(e.message || 'Worker not available offline'))
+      }
+      worker.postMessage({ zone: 1, wide: false })
+    })
+  }, workerURL)
+  if (typeof coastline !== 'string') {
+    equal(coastline[0], 832)
+    equal(coastline[1], 1536)
+    equal(coastline[2], 832 * 1536 * 4)
+  }
+  console.log('Reef generation', coastline)
   await tap('start')
   await page.waitForSelector('#play', { state: 'visible' })
   await tap('dash')
@@ -105,23 +135,42 @@ try {
   await tap('pause')
   await page.setViewportSize({ width: 804, height: 361 })
   await tap('resume')
-  const resources = await page.evaluate(async (fallback) => {
-    const paths = [
-      'sea/teluk-wide.webp',
-      'sea/gerbang.webp',
-      'sea/gerbang-wide.webp',
-      'sea/palung-wide.webp',
-      'sea/palung.webp',
-      'sound/water.mp3',
-      'sound/arus.mp3',
-      fallback ? 'poses/Busur.webp' : 'models/Busur.glb',
-    ]
-    return Promise.all(paths.map(async (v) => (await (await fetch('./' + v)).arrayBuffer()).byteLength))
-  }, !!process.env.COMPAT)
-  ok(resources.every((n) => n > 10000))
+  // Exercise both synthesis and a visit to the deepest biome after
+  // shutting the origin down. Persisted data has the normal save format.
+  await page.waitForFunction(() => window.nodes.buffers >= 1 && window.nodes.oscillators >= 4)
+  await tap('pause')
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('niskala.hunt.v1')))
+  ok(saved.clock > 0)
+  // Finish the previous hunt first. Its pagehide checkpoint would
+  // otherwise correctly overwrite our synthetic resume fixture.
+  await tap('leave')
+  await tap('home')
+  await page.evaluate((saved) => {
+    const key = 'niskala.hunt.v1'
+    saved.level = 9
+    saved.skills = ['trail', 'armor', 'tide', 'echo']
+    saved.fish = []
+    saved.player.len = 384
+    saved.player.cool = 0
+    localStorage.setItem(key, JSON.stringify(saved))
+  }, saved)
+  await page.reload()
+  await wait()
+  await tap('start')
+  await page.waitForSelector('#play', { state: 'visible' })
+  await tap('dash')
+  await page.waitForFunction(() => document.querySelector('#lv')?.textContent === '9')
+  await page.waitForFunction(
+    () => window.nodes.oscillators > 0 && document.querySelector('#dash').classList.contains('wait'),
+  )
+  await tap('pause')
+  const boss = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('niskala.hunt.v1')).fish.some((f) => f.rank === 9),
+  )
+  ok(boss)
   equal(errors.length, 0, errors.join('\n'))
   console.log(
-    'Offline navigation, feeding, rotation, deep sea assets and audio passed in',
+    'Offline navigation, feeding, rotation, procedural boss and synthesized audio passed in',
     ios ? 'WebKit' : 'Chromium',
   )
 } finally {

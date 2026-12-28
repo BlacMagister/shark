@@ -217,9 +217,15 @@ export class Hunt {
     const burst = p.burst > 0
     const pace = burst ? this.speed * 2.42 : this.speed * input
     if (p.recoil <= 0) {
-      if (input > 0.04) p.heading = turn(p.heading, Math.atan2(ctrl.y, ctrl.x), dt * (burst ? 7 : 10.8))
-      p.vx = damp(p.vx, Math.cos(p.heading) * pace, burst ? 25 : 13, dt)
-      p.vy = damp(p.vy, Math.sin(p.heading) * pace, burst ? 25 : 13, dt)
+      if (input > 0.04) {
+        const goal = turn(p.heading, Math.atan2(ctrl.y, ctrl.x), Math.PI)
+        const aim = damp(p.heading, goal, burst ? 14 : 19, dt)
+        p.heading = turn(p.heading, aim, dt * (burst ? 7 : 11.45))
+      }
+      // Strong purchase on a live stroke, then glide under water resistance.
+      const response = burst ? 25 : input > 0.04 ? 13 : 5.7
+      p.vx = damp(p.vx, Math.cos(p.heading) * pace, response, dt)
+      p.vy = damp(p.vy, Math.sin(p.heading) * pace, response, dt)
     }
     p.x += p.vx * dt
     p.y += p.vy * dt
@@ -375,7 +381,7 @@ export class Hunt {
       this.health++
       this.emit({ type: 'heal' })
     }
-    this.emit({ type: 'feed', x: f.x, y: f.y, gain, points, rank: f.rank, inKnot })
+    this.emit({ type: 'feed', x: f.x, y: f.y, gain, points, rank: f.rank, inKnot, fish: f })
     if (f.rank === 9) {
       this.status = 'won'
       this.emit({ type: 'won' })
@@ -429,6 +435,11 @@ export class Hunt {
   }
   step(dt) {
     if (this.status !== 'sail' || !this.started) return
+    // Render between fixed simulation ticks on high-refresh displays.
+    for (const swimmer of [this.player, this.camera, ...this.fish]) {
+      swimmer.oldX = swimmer.x
+      swimmer.oldY = swimmer.y
+    }
     this.clock += dt
     this.comboTime = Math.max(0, this.comboTime - dt)
     if (!this.comboTime) this.combo = 0

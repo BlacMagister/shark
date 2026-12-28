@@ -2,14 +2,10 @@
 // Scope the cache to this project. GitHub Pages can host other apps at the same origin.
 const root = self.registration.scope
 const prefix = 'niskala:' + root + ':'
-const compat = new URL(self.location.href).searchParams.has('compat')
-const store = prefix + release + (compat ? ':compat' : '')
-const selected = assets.filter(([path]) =>
-  compat
-    ? !/^\.\/(models\/|sea\/refraction|assets\/(three-core|reef-engine|ocean)-)/.test(path)
-    : !/^\.\/(poses\/|assets\/compat-)/.test(path),
-)
-const allowed = new Map(selected.map(([file, hash]) => [new URL(file, root).href, hash]))
+// Include both small renderer entry points so a temporarily unavailable
+// WebGL context can recover on the next offline launch.
+const store = prefix + release
+const allowed = new Map(assets.map(([file, hash]) => [new URL(file, root).href, hash]))
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

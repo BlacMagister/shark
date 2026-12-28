@@ -7,7 +7,9 @@ import { join } from 'node:path'
 const assets = []
 const files = await readdir('dist', { recursive: true, withFileTypes: true })
 for (const f of files) {
-  if (!f.isFile() || ['sw.js', 'cover.jpg', 'credits.txt'].includes(f.name)) continue
+  if (!f.isFile() || ['sw.js', 'credits.txt'].includes(f.name)) continue
+  // A release must run entirely from code and vector paths.
+  if (!/\.(html|js|css|svg|webmanifest)$/.test(f.name)) throw new Error('Unexpected runtime asset: ' + f.name)
   const path = join(f.parentPath, f.name)
   const digest = createHash('sha256')
     .update(await readFile(path))

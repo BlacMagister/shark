@@ -1,65 +1,81 @@
 # Niskala — Simpul Arus
 
-[![Hiu Niskala di Teluk Cahaya](public/cover.jpg)](https://blacmagister.github.io/shark/)
+**[Main di browser Android atau iOS](https://blacmagister.github.io/shark/)** · Bahasa Indonesia · Satu pemain · Potret dan lanskap
 
-**[Mainkan di browser Android atau iOS](https://blacmagister.github.io/shark/)** · Bahasa Indonesia · Satu pemain · Potret dan lanskap
-
-Berenang sebagai hiu berbintik cahaya dari Teluk Cahaya menuju Gerbang Karang dan Palung Nyala. Di level 9, kamu harus menaklukkan Sang Busur, penjaga palung.
+Niskala adalah hiu muda berbintik cahaya. Kejar kawanan di Teluk Cahaya, lewati Gerbang Karang, lalu buru Sang Busur di Palung Nyala. Jejak renangmu bisa berubah menjadi perangkap.
 
 ## Cara bermain
 
-- Tahan dan geser layar untuk mengarahkan hiu. Sentuh ikan kecil untuk memakannya. Kejar tangkapan beruntun untuk kombo hingga ×8.
-- Hindari ikan bertanda merah. Ketuk **Lesat** dengan jari kedua untuk menerobos kawanan atau melarikan diri. Posisi kedua kontrol bisa ditukar di pengaturan.
-- Berenang melingkar dan potong jejak cahayamu untuk membuat **Simpul Arus**. Simpul menangkap mangsa dan membuat predator tertegun. Jerat tiga ikan sekaligus untuk memulihkan satu nyawa.
-- Pilih kemampuan saat mencapai level 2, 4, 6, dan 8. Di level 9, lingkari Sang Busur, lalu gigit sebelum ia siuman.
-- Buka **Jurnal Laut** untuk memutar model tiap jenis ikan. Kumpulkan empat corak lewat perburuan, simpul, dan kemenangan.
+1. Ketuk hiu di menu untuk melihat reaksinya. Pilih **Mulai Berburu**.
+2. Tahan dan geser di mana saja untuk berenang. Arahkan mulut hiu ke ikan yang lebih kecil. Tangkapan beruntun menaikkan kombo hingga ×8.
+3. Hindari ikan bertanda merah. Ketuk **Lesat** dengan jari kedua untuk menyergap atau menghindar. Posisi tombol bisa ditukar di Pengaturan.
+4. Berenang melingkar dan potong jejak cahayamu untuk membentuk **Simpul Arus**. Mangsa di dalamnya memberi tambahan 50% XP. Tiga tangkapan dalam satu simpul memulihkan satu nyawa.
+5. Pilih kemampuan di level 2, 4, 6, dan 8. Pada level 9, lingkari Sang Busur, lalu gigit sebelum lingkaran waktu di sekelilingnya habis.
 
-## Perangkat dan penyimpanan
+Buka **Jurnal Laut** untuk memutar dan memiringkan model. Empat corak hiu bisa dibuka melalui perburuan, simpul, dan kemenangan.
 
-Buka tautan di Chrome Android atau Safari iOS/iPadOS terbaru. Tidak perlu akun atau instalasi. Di desktop, menu menampilkan kode QR untuk membuka game di ponsel.
+## Di perangkat
 
-- Browser dengan WebGL 2 menampilkan model 3D secara langsung. Jika WebGL 2 dinonaktifkan, game memakai 312 pose yang dirender dari model Blender yang sama. Gerakan, kemampuan, aturan, dan kontrol tetap sama.
-- Rekor, jurnal, corak, pengaturan, dan perburuan yang terputus tersimpan di browser jika diizinkan. Menghapus data situs akan menghapus progres.
-- Setelah pemuatan pertama dan penyimpanan aset selesai, game bisa dibuka kembali tanpa jaringan pada browser yang mendukung service worker. Mode hemat data, penyimpanan terbatas, atau mode privat bisa membatasi penyimpanan luring.
+Buka di Chrome Android atau Safari iOS/iPadOS. Di komputer, menu menyediakan kode QR dan tautan untuk ponsel.
 
-## Grafis dan suara
+- Profil, rekor, jurnal, corak, dan sesi yang terputus disimpan secara lokal jika browser mengizinkan. Menutup tab saat berburu akan menyimpan sesi. Memilih **Akhiri perburuan** menghapus sesi itu.
+- Setelah instalasi cache pertama selesai, permainan bisa dibuka tanpa jaringan di browser yang mendukung service worker. Penyimpanan privat atau ruang terbatas dapat membatasi fungsi ini.
+- Jika versi sebelumnya masih tampil, buka situs saat terhubung ke internet, tutup semua tab Niskala, lalu buka kembali. Data situs menyimpan progres pemain.
 
-- [Niskala.blend](art/Niskala.blend) berisi 15 mesh buatan khusus, termasuk dua tingkat detail hiu, ikan, pari, dan terumbu. [Skrip Blender](art/bestiary.py) membangun geometri, atribut warna, UV, dan material, lalu mengekspor GLB ke [public/models](public/models).
-- Three.js merender material PBR, gerak ekor dan rahang, cahaya permukaan yang dibiaskan, dan bayangan dinamis. Kawanan menggunakan instancing. Latar laut jauh memakai ilustrasi yang dibuat untuk game ini dengan ImageGen. Musik dan suasana air dibuat dengan Sound. Efek interaksi memakai Web Audio.
-- **Otomatis** menaikkan kualitas hingga Ultra ketika permainan stabil di 54 FPS atau lebih selama dua periode pengukuran berturut-turut, dan menurunkannya jika laju gambar merosot. **Ultra** memprioritaskan ketajaman dan bayangan. **Hemat** menggunakan model pemain yang lebih ringan saat berburu dan mematikan bayangan dinamis.
-- Seluruh aset game dilayani oleh situs ini. [Lisensi pustaka dan fon](public/credits.txt).
+## Dari kode ke layar
+
+Seluruh model, animasi, medan laut, material, musik, dan efek suara dibuat dari kode. Distribusi web berisi HTML, CSS, JavaScript, SVG, manifest, dan pemberitahuan lisensi. Game memakai font sistem. Tidak ada model 3D, atlas pose, tekstur gambar, font, atau rekaman audio yang perlu diunduh terpisah.
+
+| Bagian | Implementasi |
+| --- | --- |
+| Geometri | [Penampang hewan](src/life/anatomy.js), [pembentuk mesh](src/life/shape.js), [ikan dan pari](src/life/fish.js), [ubur-ubur](src/life/jellies.js), dan [terumbu](src/life/reef.js) membangun posisi, indeks segitiga, normal, pigmen, serta penanda jaringan. |
+| Gerak | [Kerangka](src/life/motion.js) menghitung 24 titik sepanjang tubuh. Riwayat arah memberi jeda antara kepala dan ekor. Kecepatan, belokan, napas, gigitan, dan serangan memengaruhi pose. [Pengatur adegan](src/stage.js) memakai pose yang sama di kedua mode grafis. |
+| Air | [Gelombang](src/life/waves.js) membiaskan cahaya secara prosedural. [Tebing dan kipas laut](src/life/shore.js) tumbuh dari variasi relief dan percabangan. [Horizon](src/life/horizon.js) menyiapkan area berikutnya melalui Web Worker jika tersedia. |
+| WebGL 2 | [Three.js](src/ocean.js) menangani kamera, material PBR, cahaya, bayangan, dan instancing. [Shader GLSL](src/water.js) menerapkan pose yang sama pada permukaan dan bayangan, menggerakkan sirip dan rahang, serta memproyeksikan cahaya permukaan. |
+| Mode ringan | Jika WebGL 2 tidak tersedia, [perender segitiga JavaScript](src/life/raster.js) menghitung kedalaman tiap piksel dan pencahayaan sederhana. [Canvas](src/compat.js) menampilkan hasilnya tanpa bayangan dinamis. |
+| Interaksi | [Simulasi](src/hunt.js) berjalan dalam langkah 1/60 detik dengan interpolasi posisi. [Efek](src/effects.js) mengikuti titik ekor, arah pusaran, dan waktu tertegun. |
+| Suara | [Web Audio](src/audio.js) membangkitkan derau air, gelembung, efek serangan, dan musik generatif yang mengikuti kedalaman. Audio dimulai setelah sentuhan pertama. |
+
+**Otomatis** menyesuaikan resolusi dan bayangan menurut laju bingkai. **Ultra** memprioritaskan ketajaman dan bayangan hingga 1536 × 1536 di WebGL 2. **Hemat** menggunakan mesh hiu yang lebih ringan saat berburu dan menonaktifkan bayangan dinamis.
 
 ## Pengembangan
 
-Gunakan Node.js 24 dan npm. Aset siap pakai sudah ada di repositori. Blender hanya diperlukan untuk membuat ulang model.
+Gunakan Node.js 24 dan npm.
 
 ```sh
 npm ci
 npm run dev -- --host 0.0.0.0
+```
+
+Untuk menguji paket produksi lokal, jalankan perintah berikut.
+
+```sh
 npm test
 npm run build
 npm run preview
 ```
 
-Untuk menguji lewat browser lokal, jalankan server pratinjau di atas. Gunakan terminal terpisah untuk Playwright.
+Di terminal lain, jalankan Playwright. Setel `GAME_URL` untuk menguji URL tertentu. Tes luring membuka server sementara di jalur `/shark/`, menginstal cache, lalu mematikan server sebelum memuat ulang halaman.
 
 ```sh
 npx playwright install chromium webkit
 npm run test:browser
 BROWSER=webkit npm run test:browser
+COMPAT=1 npm run test:browser
+COMPAT=1 BROWSER=webkit npm run test:browser
 npm run test:graphics
+BROWSER=webkit npm run test:graphics
 npm run test:gesture
 npm run test:offline
+BROWSER=webkit npm run test:offline
+COMPAT=1 npm run test:offline
 COMPAT=1 BROWSER=webkit npm run test:offline
 ```
 
-Pengujian browser menggunakan `http://127.0.0.1:4173/` secara default. Variabel `GAME_URL` dapat diarahkan ke situs yang telah dipublikasikan. Pengujian luring memakai salinan `dist/` di server terpisah, lalu mematikan server sebelum membuka ulang game. Pengujian gerakan memakai peristiwa sentuhan Chromium di pengaturan grafis cadangan. Pengujian grafis memeriksa ukuran buffer gambar dan peta bayangan WebGL.
+## Blender dan publikasi
 
-- `npm run models` membangun ulang berkas Blender dan GLB dengan Blender 4.3.2.
-- `npm run poses` membuat ulang pose cadangan dari model dan shader menggunakan Chromium. Jalankan setelah memperbarui model.
-- `npm run refraction` membuat peta pembiasan cahaya.
-- `npm run qr` memperbarui kode QR untuk alamat GitHub Pages.
+Untuk meninjau model di Blender 4.3, jalankan `npm run models` dengan `blender` dan `node` di PATH. [Ekspor JavaScript](art/geometry.mjs) dan [skrip Blender](art/bestiary.py) membuat `art/Niskala.blend` yang dapat diedit, berisi 16 mesh dan siklus renang 60 bingkai pada hiu utama. Berkas lokal ini tidak disertakan dalam publikasi. Ubah generator JavaScript untuk memperbarui geometri di browser.
 
-## Publikasi
+Saat `main` diperbarui, [GitHub Actions](.github/workflows/pages.yml) menjalankan tes, membuat paket produksi, dan menerbitkan `dist/` ke Pages. [Pemeriksaan build](scripts/offline.mjs) membatasi jenis berkas yang dapat masuk ke paket dan menyusun daftar integritas untuk cache luring.
 
-Setiap push ke `main` menjalankan [GitHub Actions](.github/workflows/pages.yml). Pengujian dan build harus sukses sebelum isi `dist/` dipublikasikan ke GitHub Pages. Jalur aset relatif mendukung subdirektori `/shark/`.
+[Lisensi pustaka](public/credits.txt)

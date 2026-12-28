@@ -22,6 +22,9 @@ export class Current {
     this.c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
   }
   reset() {
+    this.air = []
+    this.pulse = 0
+    this.scatter = 0
     this.particles = []
     this.wakes = []
     this.labels = []
@@ -31,17 +34,22 @@ export class Current {
   event(ev) {
     switch (ev.type) {
       case 'feed':
-        this.splash(ev.x, ev.y, 16, '#ffeda4')
+        this.splash(ev.x, ev.y, 11, '#ffeda4')
         this.labels.push({ ...ev, life: 1 })
+        break
+      case 'level':
+      case 'heal':
+      case 'chosen':
+        this.pulse = 1
         break
       case 'hit':
         this.vignette = 0.92
         break
       case 'dash':
-        this.splash(ev.x, ev.y, 29, '#74ffff')
+        this.splash(ev.x, ev.y, 21, '#74ffff')
         break
       case 'knot': {
-        this.wakes.push({ path: ev.area, life: 1, margin: ev.margin })
+        this.startVortex(ev)
         for (let i = 0; i < ev.area.length; i += 3) {
           const p = ev.area[i]
           this.splash(p.x, p.y, 2, '#9ffffa')
@@ -69,7 +77,7 @@ export class Current {
     return [(p.x - this.cam.x) * this.scale + this.w * 0.5, (this.cam.y - p.y) * this.scale + this.h * 0.5]
   }
   // Two interwoven strands taper toward the oldest portion of a swimmer's path.
-  thread(run, color) {
+  thread(run, color, tip) {
     const c = this.c,
       s = this.scale,
       p = run.player,
@@ -90,6 +98,11 @@ export class Current {
         const f = Math.sin(a.time * 8 - run.clock * 4)
         const v = (side * f * 7) / (dist(a, b) || 1)
         c.lineTo(x + v * s * (b.y - a.y), y + v * s * (b.x - a.x))
+      }
+      if (tip && dist(tip, path[end]) < p.len * 0.52) {
+        const [x, y] = this.xy(tip),
+          [ax, ay] = this.xy(path[end])
+        c.quadraticCurveTo((ax + x) * 0.5, (ay + y) * 0.5 + side * 4, x, y)
       }
       c.lineWidth = Math.max(0.9, thickness * s * rate)
       c.strokeStyle = shade
@@ -112,38 +125,72 @@ export class Current {
     }
     c.restore()
   }
+  startVortex({ area, margin }) {
+    let x = 0,
+      y = 0,
+      spin = 0
+    for (let i = 0; i < area.length; i++) {
+      const p = area[i],
+        q = area[(i + 1) % area.length]
+      x += p.x
+      y += p.y
+      spin += (p.x - area[0].x) * (q.y - area[0].y) - (q.x - area[0].x) * (p.y - area[0].y)
+    }
+    const center = { x: x / area.length, y: y / area.length }
+    const radius = area.reduce((sum, p) => sum + dist(center, p), 0) / area.length
+    this.wakes.push({ path: area, center, radius, life: 1, margin, sign: spin > 0 ? -1 : 1 })
+  }
   whirlpool(wake) {
-    const c = this.c,
-      age = 1 - wake.life
-    const p = wake.path
-    const center = p.reduce((a, v) => [a[0] + v.x / p.length, a[1] + v.y / p.length], [0, 0])
-    const [cx, cy] = this.xy({ x: center[0], y: center[1] })
+    const { life, center, sign } = wake,
+      c = this.c
+    const age = 1 - life
+    const [cx, cy] = this.xy(center)
+    const reach = (wake.radius + wake.margin) * this.scale
+    const radius = (wake.radius * this.scale + 16 * age) * life ** 0.42
     c.save()
     c.translate(cx, cy)
-    c.rotate(age * 3.41)
     c.globalCompositeOperation = 'lighter'
-    for (let n = 0; n < 3; n++) {
-      const factor = 1.03 - Math.min(0.95, age * (1.05 + n * 0.25))
+    c.lineJoin = c.lineCap = 'round'
+    // Preserve the actual captured outline before the strands spiral inward.
+    c.beginPath()
+    for (const p of wake.path) c.lineTo((p.x - center.x) * this.scale, (center.y - p.y) * this.scale)
+    c.closePath()
+    c.globalAlpha = life ** 3 * 0.68
+    c.lineWidth = 1.7
+    c.strokeStyle = '#acfef4'
+    c.stroke()
+    c.globalAlpha = life ** 2 * 0.084
+    c.lineWidth = wake.margin * this.scale * 1.7
+    c.strokeStyle = '#28dbc0'
+    c.stroke()
+    c.globalAlpha = life ** 2 * 0.38
+    c.lineWidth = 1.16
+    c.strokeStyle = '#ffd476'
+    c.beginPath()
+    c.arc(0, 0, reach * (0.7 + 0.31 * progress(age, 0.36)), 0, TWO)
+    c.stroke()
+    c.rotate(sign * (age * 5.95 + 0.093))
+    for (let j = 0; j < 3; j++) {
+      c.rotate(TWO / 3)
       c.beginPath()
-      for (const point of p) {
-        const [x, y] = this.xy(point)
-        c.lineTo((x - cx) * factor, (y - cy) * factor)
+      for (let i = 0; i <= 36; i++) {
+        const u = i / 36
+        const r = radius * (0.18 + u * (0.99 - 0.26 * age))
+        const a = sign * (1 - u) * (2.72 + 2.1 * age)
+        c.lineTo(Math.cos(a) * r, Math.sin(a) * r)
       }
-      c.closePath()
-      c.globalAlpha = wake.life * 0.26
-      c.fillStyle = '#13ccc8'
-      if (n === 0) {
-        c.lineJoin = 'round'
-        c.strokeStyle = '#5bfeff'
-        c.lineWidth = wake.margin * this.scale * (1 - age) * 2
-        c.globalAlpha = 0.15 * wake.life
-        c.stroke()
-      }
-      c.fill()
-      c.lineWidth = 2 + n * 1.2
-      c.globalAlpha = wake.life * 0.88
-      c.strokeStyle = '#9efcf9'
+      c.globalAlpha = life * 0.178
+      c.strokeStyle = '#07ead3'
+      c.lineWidth = 6.8 * life
       c.stroke()
+      c.globalAlpha = life * 0.82
+      c.strokeStyle = j === 2 ? '#ffdf8f' : '#acfff8'
+      c.lineWidth = 1.26 * life + 0.66
+      c.stroke()
+      c.beginPath()
+      c.arc(radius * (1.17 - 0.26 * age), 0, 1.16 + 1.43 * life, 0, TWO)
+      c.fillStyle = '#fff3c0'
+      c.fill()
     }
     c.restore()
   }
@@ -164,12 +211,33 @@ export class Current {
       c.strokeStyle = danger
       c.lineWidth = 2
       c.globalAlpha = 0.73
+      c.lineDashOffset = -(run.clock * 68) % 12
       c.setLineDash([5, 7])
       c.beginPath()
       c.moveTo(x + vx * f.len * s * 0.38, y + vy * f.len * s * 0.38)
       c.lineTo(x + vx * 336 * s, y + vy * 336 * s)
       c.stroke()
       c.setLineDash([])
+      c.globalAlpha = 1
+    }
+    if (stun && !outside) {
+      const fraction = progress(f.stun, boss ? 7 : 4.1)
+      const radius = f.len * s * 0.51
+      c.lineWidth = 1.8
+      c.strokeStyle = accent
+      c.globalAlpha = 0.75
+      c.beginPath()
+      c.arc(x, y, radius, -TWO * 0.25, TWO * (fraction - 0.25))
+      c.stroke()
+      c.fillStyle = '#d9fff4'
+      for (let i = 0; i < 3; i++) {
+        const k = run.clock * 3.6 + (TWO * i) / 3
+        const a = x + Math.cos(k) * radius * 0.41,
+          b = y - h + Math.sin(k) * 5
+        c.beginPath()
+        c.arc(a, b, 2.29 + Math.sin(k), 0, TWO)
+        c.fill()
+      }
       c.globalAlpha = 1
     }
     if (outside) {
@@ -189,7 +257,7 @@ export class Current {
       return
     }
     const text = stun ? (boss ? 'GIGIT!' : 'Terhenti') : boss ? 'SANG BUSUR' : 'Lv. ' + f.rank
-    c.font = '800 11px Jakarta, sans-serif'
+    c.font = '800 11px system-ui, sans-serif'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     const w = Math.max(48, c.measureText(text).width + 24)
@@ -216,22 +284,125 @@ export class Current {
     c.fillText(text, stun || boss ? 0 : 5, 0.6)
     if (!stun && !boss) {
       c.fillStyle = accent
-      c.font = '800 13px Jakarta, sans-serif'
+      c.font = '800 13px system-ui, sans-serif'
       c.fillText('!', -w * 0.5 + 8, 0.2)
     }
     c.restore()
   }
-  draw(dt, run, skin) {
+  // A ribbon of bubbles is emitted at the actual tail joint. Each air pocket
+  // keeps a little momentum and then rises independently of its parent.
+  foam(dt, run, tip, tint) {
+    const p = run.player
     const c = this.c
-    this.cam = run.camera
+    const speed = Math.hypot(p.vx, p.vy) / run.speed
+    this.scatter += dt * (p.burst > 0 ? 103 : 15) * Math.min(1, speed)
+    const len = p.len * this.scale
+    while (this.scatter >= 1 && tip) {
+      this.scatter--
+      const spread = p.burst > 0 ? 53 : 16
+      const a = Math.random() * TWO
+      const f = Math.random()
+      this.air.push({
+        x: tip.x + Math.cos(a) * spread * f,
+        y: tip.y + Math.sin(a) * spread * f,
+        dx: -p.vx * 0.117 + Math.cos(a) * 43,
+        dy: -p.vy * 0.117 + Math.sin(a) * 57,
+        radius: (0.85 + Math.random() ** 1.6 * 3.88) * (p.burst > 0 ? 1 : 0.61),
+        life: 0.73 + 0.27 * f,
+      })
+    }
+    c.save()
+    c.globalCompositeOperation = 'lighter'
+    c.lineWidth = 0.87
+    c.strokeStyle = tint
+    c.fillStyle = '#dcffff'
+    for (const bubble of this.air) {
+      bubble.x += dt * bubble.dx
+      bubble.y += dt * bubble.dy
+      bubble.dy += dt * 107
+      bubble.life -= dt * 1.15
+      if (bubble.life <= 0) continue
+      const [x, y] = this.xy(bubble)
+      const radius = bubble.radius * (0.38 + 0.73 * bubble.life)
+      c.globalAlpha = bubble.life * 0.48
+      c.beginPath()
+      c.arc(x, y, radius, 0, TWO)
+      c.stroke()
+      c.beginPath()
+      c.arc(x + radius * 0.36, y - radius * 0.48, Math.min(0.91, radius * 0.33), 0, TWO)
+      c.fill()
+    }
+    this.air = this.air.filter((b) => b.life > 0)
+    if (p.burst > 0) {
+      const [x, y] = this.xy(p)
+      c.translate(x, y)
+      c.rotate(-p.heading)
+      const force = Math.sin(Math.PI * progress(p.burst, 0.39)) ** 0.6
+      c.lineCap = 'round'
+      for (let j = 0; j < 12; j++) {
+        const u = (0.73 * j + run.clock * 2.35) % 1
+        const side = j % 2 ? 1 : -1
+        const gap = len * side * (0.151 + 0.164 * Math.sin(j * 2.25) ** 2)
+        const pos = len * (0.245 - 1.18 * u)
+        c.globalAlpha = force * (1 - u) * 0.68
+        c.strokeStyle = j % 3 ? tint : '#ebffff'
+        c.lineWidth = 0.71 + 1.32 * (1 - u)
+        c.beginPath()
+        c.moveTo(pos, gap)
+        c.quadraticCurveTo(pos - len * 0.21, gap * 1.27, pos - len * 0.424, gap * 1.07)
+        c.stroke()
+      }
+    }
+    c.restore()
+  }
+  bloom(dt, x, y, length, color) {
+    this.pulse = Math.max(0, this.pulse - dt * 1.04)
+    if (this.pulse <= 0) return
+    const c = this.c,
+      age = 1 - this.pulse
+    c.save()
+    c.globalCompositeOperation = 'lighter'
+    c.translate(x, y)
+    c.rotate(age * 0.57)
+    for (let j = 0; j < 2; j++) {
+      const r = length * (0.36 + 0.84 * (1 - this.pulse ** 2)) * (1 - 0.31 * j)
+      c.globalAlpha = this.pulse * 0.56
+      c.lineWidth = 1.26 + this.pulse
+      c.strokeStyle = j ? '#ffda8e' : color
+      c.beginPath()
+      c.arc(0, 0, r, 0, TWO)
+      c.stroke()
+      for (let i = 0; i < 13; i++) {
+        c.rotate(TWO / 13)
+        const a = r * (0.86 + 0.17 * Math.cos(i * 5.6 + age * 3.7))
+        c.fillStyle = j ? color : '#ffe7a2'
+        const w = this.pulse * (2 + 0.83 * Math.cos(i * 8))
+        c.beginPath()
+        c.moveTo(-w, a)
+        c.lineTo(0, a + w * 2.9)
+        c.lineTo(w, a)
+        c.lineTo(0, a - w * 2.9)
+        c.fill()
+      }
+    }
+    c.restore()
+  }
+  draw(dt, run, skin, school) {
+    const c = this.c
+    const cam = run.camera,
+      blend = run.interpolation ?? 1
+    this.cam = {
+      x: cam.x + ((cam.oldX ?? cam.x) - cam.x) * (1 - blend),
+      y: cam.y + ((cam.oldY ?? cam.y) - cam.y) * (1 - blend),
+    }
     c.clearRect(0, 0, this.w, this.h)
     const [px, py] = this.xy(run.player)
     const tint = skins[skin].color
     const length = run.player.len * this.scale
-    if (!run.started) {
+    if (!run.started && school.dive < 0.21) {
       const offset = py - length * 0.32 - 9 + 2 * Math.cos(performance.now() * 0.004)
       c.save()
-      c.font = '800 11px Jakarta, sans-serif'
+      c.font = '800 11px system-ui, sans-serif'
       c.textAlign = 'center'
       c.shadowColor = '#00192e'
       c.shadowBlur = 4
@@ -251,7 +422,9 @@ export class Current {
     aura.addColorStop(1, tint + '00')
     c.fillStyle = aura
     c.fillRect(px - length, py - length, length * 2, length * 2)
-    this.thread(run, tint)
+    this.thread(run, tint, school.tail)
+    this.foam(dt, run, school.tail, tint)
+    this.bloom(dt, px, py, length, tint)
     for (const w of this.wakes) {
       this.whirlpool(w)
       w.life -= dt * 1.38
@@ -269,14 +442,14 @@ export class Current {
       c.globalAlpha = progress(p.life)
       c.beginPath()
       c.fillStyle = p.color
-      c.arc(x, y, p.size * progress(p.life) * 1.2, 0, TWO)
+      c.arc(x, y, p.size * progress(p.life) * 0.91, 0, TWO)
       c.fill()
     }
     c.restore()
     this.particles = this.particles.filter((p) => p.life > 0)
     c.save()
     c.textAlign = 'center'
-    c.font = '800 14px Jakarta, sans-serif'
+    c.font = '800 14px system-ui, sans-serif'
     c.shadowBlur = 3
     c.shadowColor = '#001b2b'
     c.lineJoin = 'round'
@@ -285,10 +458,10 @@ export class Current {
     this.labels.forEach((lbl) => {
       lbl.life -= dt * 1.04
       const [x, y] = this.xy(lbl)
-      c.globalAlpha = progress(lbl.life, 0.34)
+      c.globalAlpha = progress(lbl.life, 0.34) * progress(1 - lbl.life, 0.089)
       c.fillStyle = lbl.inKnot ? '#ffdb8e' : '#cdfff7'
       const text = '+' + lbl.gain + ' XP',
-        oy = y - 29 - 33 * (1 - lbl.life)
+        oy = y - 21 - 42 * Math.sqrt(1 - lbl.life)
       c.strokeText(text, x, oy)
       c.fillText(text, x, oy)
     })

@@ -1,16 +1,3 @@
-@font-face {
-  font-family: Jakarta;
-  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2')
-    format('woff2');
-  font-weight: 200 800;
-  font-display: swap;
-}
-@font-face {
-  font-family: Cinzel;
-  src: url('@fontsource/cinzel/files/cinzel-latin-700-normal.woff2') format('woff2');
-  font-weight: 700;
-  font-display: swap;
-}
 :root {
   --gold: #ffda8b;
   --ivory: #fff9e9;
@@ -21,8 +8,7 @@
   --safeL: max(18px, env(safe-area-inset-left));
   --safeR: max(18px, env(safe-area-inset-right));
   font:
-    600 16px/1.5 Jakarta,
-    system-ui,
+    600 16px/1.5 system-ui,
     sans-serif;
   color: var(--ivory);
   text-rendering: optimizeLegibility;
@@ -146,9 +132,7 @@ body[data-world='inspect'] #shade {
   transition: opacity 0.43s;
 }
 #boot p {
-  font:
-    700 14px Jakarta,
-    system-ui;
+  font: 700 14px system-ui;
   letter-spacing: 0.06em;
   color: var(--ivory);
   text-align: center;
@@ -453,9 +437,7 @@ nav {
   border-radius: 10px;
 }
 .scan h2 {
-  font:
-    800 clamp(17px, 1.62vw, 25px)/1.25 Jakarta,
-    system-ui;
+  font: 800 clamp(17px, 1.62vw, 25px)/1.25 system-ui;
   letter-spacing: -0.025em;
 }
 .scan p {
@@ -739,9 +721,7 @@ body.desktop .quick {
   letter-spacing: 0.12em;
 }
 .lv-circle strong {
-  font:
-    800 22px/1 Jakarta,
-    system-ui;
+  font: 800 22px/1 system-ui;
   margin-top: 1px;
 }
 .hpbar {
@@ -817,14 +797,12 @@ body.desktop .quick {
   line-height: 1.08;
   color: #fff5d9;
   font:
-    700 clamp(18px, 2.7vh, 27px) Cinzel,
-    Georgia;
+    700 clamp(18px, 2.7vh, 27px) Georgia,
+    serif;
   filter: drop-shadow(0 2px 4px #00213b);
 }
 #area small {
-  font:
-    800 10px Jakarta,
-    system-ui;
+  font: 800 10px system-ui;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #fff;
@@ -1020,9 +998,7 @@ body.desktop .quick {
   position: absolute;
   top: 106%;
   color: var(--ivory);
-  font:
-    800 11px Jakarta,
-    system-ui;
+  font: 800 11px system-ui;
   text-shadow: 0 2px 4px #001428;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1156,8 +1132,7 @@ body.desktop .quick {
 h2 {
   color: var(--ivory);
   font:
-    700 clamp(21px, 6.3vw, 30px)/1.28 Cinzel,
-    Georgia,
+    700 clamp(21px, 6.3vw, 30px)/1.28 Georgia,
     serif;
   letter-spacing: 0.015em;
   margin-top: 7px;
@@ -1326,9 +1301,7 @@ h3 {
   width: 67px;
   height: 67px;
   margin: 0 auto 14px;
-  font:
-    800 31px Jakarta,
-    system-ui;
+  font: 800 31px system-ui;
   box-shadow:
     0 0 28px #43c9ce5c,
     inset 0 0 0 4px #092543,
@@ -1804,5 +1777,131 @@ h3 {
   .panel .caption {
     margin-top: 6px;
     margin-bottom: 2px;
+  }
+}
+
+/* Keep touch targets fixed during feedback. Only inner artwork moves. */
+@media (prefers-reduced-motion: no-preference) {
+  .won .big-score {
+    color: var(--gold);
+    text-shadow: 0 3px 18px #ffcf6670;
+  }
+  .won .stats div:nth-child(2) b {
+    animation-delay: 0.19s;
+  }
+  .won .stats div:nth-child(3) b {
+    animation-delay: 0.26s;
+  }
+  .won .stats div:nth-child(4) b {
+    animation-delay: 0.33s;
+  }
+  #joy:not(.drag) .stick {
+    transition: transform 0.23s cubic-bezier(0.17, 0.84, 0.35, 1.21);
+  }
+  .crest {
+    animation: drift-crest 4.8s ease-in-out infinite;
+  }
+  #area:not([hidden]),
+  .enter .level-orb,
+  .result .big-score {
+    animation: crest-in 0.52s cubic-bezier(0.16, 0.9, 0.28, 1.37) both;
+  }
+  .level-orb {
+    position: relative;
+  }
+  .level-orb::before,
+  .level-orb::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid #8bfff8;
+    pointer-events: none;
+    opacity: 0;
+    animation: evolve 0.97s 0.13s ease-out both;
+  }
+  .level-orb::after {
+    animation-delay: 0.29s;
+    border-color: var(--gold);
+  }
+  .offers button > span,
+  .result .stats b {
+    animation: crest-in 0.43s 0.12s ease both;
+  }
+  .offers button:nth-child(2) > span {
+    animation-delay: 0.19s;
+  }
+  #hearts span:not(.spent) {
+    animation: restored 0.38s ease-out both;
+  }
+  #dash:not(.wait) strong .icon {
+    animation: dash-gleam 3.8s ease-in-out infinite;
+  }
+  #hint:not([hidden]) {
+    animation: rise-hint 0.28s ease both;
+  }
+}
+@keyframes dash-gleam {
+  0%,
+  76%,
+  100% {
+    transform: translateX(0);
+  }
+  83% {
+    transform: translateX(-2px);
+  }
+  89% {
+    transform: translateX(3px);
+  }
+}
+@keyframes drift-crest {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  52% {
+    transform: translateY(-4px) rotate(2deg);
+    filter: drop-shadow(0 0 10px #ffd57980);
+  }
+}
+@keyframes evolve {
+  from {
+    opacity: 0.8;
+    transform: scale(0.63);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.92);
+  }
+}
+@keyframes restored {
+  from {
+    transform: scale(0.69);
+  }
+  65% {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes crest-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes rise-hint {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 9px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
   }
 }

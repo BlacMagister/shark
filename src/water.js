@@ -1,11 +1,13 @@
 import * as T from 'three'
+import { CENTER, JOINTS } from './life/motion.js'
 import { seeded } from './loop.js'
 
 // A single deformation function is shared by the beauty pass and the shadow map.
-// The glTF UV channel stores luminous tissue and jaw / fin / lens regions.
+// UV components select light organs and the type of soft tissue.
 const rig = /* glsl */ `
   uniform float uTime;
   uniform vec4 uMotion;
+  uniform highp sampler2D uJoints;
   #ifdef USE_INSTANCING
     attribute vec4 motion;
   #endif
@@ -16,43 +18,71 @@ const rig = /* glsl */ `
       return uMotion;
     #endif
   }
-  mat2 swivel(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
-  vec3 swim(in vec3 p, in vec4 m) {
+  mat2 swivel(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+  vec4 segment(ivec2 coord,float w) {
+    return mix(texelFetch(uJoints,coord,0),texelFetch(uJoints,coord+ivec2(3,0),0),w);
+  }
+  void swim(inout vec3 p, inout vec3 n) {
+    vec4 m=pulse();
     #ifdef REEF
-      p.x+=.036*max(p.y,0.)*sin(uTime*1.8+p.z*4.+p.x*2.);
-    #elif defined(RAY)
-      p.y+=sin(m.x-abs(p.z)*1.6)*pow(abs(p.z),1.8)*.29;
-      p.z+=.09*max(-p.x,0.)*sin(m.x+p.x*1.9);
+      float drift=.027*sin(uTime*1.62+.83*p.z+.67*p.x)+.014*sin(uTime*2.47+p.y*2.49);
+      p.x+=uv.y*drift*max(p.y,0.);
+      p.z+=uv.y*.025*cos(uTime*1.29+p.x);
+      n.xy=swivel(-uv.y*drift)*n.xy;
     #else
-      float size=1.;
+      int row=int(m.x);
+      vec4 tissue=texelFetch(uJoints,ivec2(0,row),0);
+      vec4 steering=texelFetch(uJoints,ivec2(1,row),0);
+      float anchor=p.x;
       #ifdef SHARK
-        size=1.6;
-        if(uv.y>.5 && uv.y<.8) {
-          float bite=clamp((p.x-.83)*3.4,0.,1.);
-          #ifdef USE_INSTANCING
-            float opening=max(-m.z,0.)*.77;
-          #else
-            float opening=m.z;
-          #endif
-          p.y-=bite*.23*opening;
-          p.x-=.038*opening*bite;
-        }
-        if(uv.y>.15 && uv.y<.43) p.y+=.097*sin(m.x*.68+p.x)*abs(p.z);
-        #ifdef PLAYER
-          p.y*=1.+.075*m.w;
-          p.z*=1.+.10*m.w;
-          if(p.y>.405 && p.x>-.52) p.y+=(p.y-.405)*m.w*.35;
-        #endif
+        if(uv.y>.14 && uv.y<.42)anchor=mix(p.x,.203,smoothstep(.18,.59,abs(p.z)));
       #endif
-      // A travelling wave, increasing toward the tail, with a quieter head.
-      float x=p.x/size;
-      float tail=clamp(.25-x,0.,1.63);
-      float bend=m.y*(tail*.32+.035)*sin(m.x+x*2.63);
-      p.z+=size*bend;
-      p.x+=size*tail*.064*m.y*abs(sin(m.x+x*2.63));
-      p.y+=.023*tail*cos(m.x*1.13+x*3.1);
+      float j=clamp(float(${CENTER})-m.y*anchor,0.,float(${JOINTS - 1})-.001);
+      ivec2 coord=ivec2(2+int(j)*3,row);
+      vec4 a=segment(coord,fract(j)), b=segment(coord+ivec2(1,0),fract(j)), c=segment(coord+ivec2(2,0),fract(j));
+      #ifdef RAY
+        float t=tissue.x-1.58*abs(p.z)+p.x*.66;
+        float s=sin(t)*pow(abs(p.z),1.72)*.32;
+        p.y+=s;
+        p.z-=p.z*.095*abs(s);
+        n.yz=swivel(-s*sign(p.z))*n.yz;
+      #else
+        float span=.112;
+        float neck=.37;
+        #ifdef SHARK
+          neck=.65;
+          span=.248;
+          if(uv.y>.51 && uv.y<.8) {
+            float gape=-.485*tissue.z;
+            mat2 openJaw=swivel(gape);
+            vec2 hinge=vec2(.84,-.064);
+            p.xy=hinge+openJaw*(p.xy-hinge);
+            n.xy=openJaw*n.xy;
+          }
+          #ifdef PLAYER
+            p.y*=1.+.075*m.w;
+            p.z*=1.+.10*m.w;
+            if(p.y>.405 && p.x>-.52) p.y+=(p.y-.405)*m.w*.35;
+          #endif
+        #endif
+        float gill=1.-smoothstep(.041,.32,abs(p.x-neck));
+        p.z*=1.+.043*tissue.y*gill;
+        if(uv.y>.44 && uv.y<.5) p.z+=sign(p.z)*.009*tissue.y;
+        if(uv.y>.14 && uv.y<.42){
+          float reach=max(0.,abs(p.z)-span);
+          float stroke=tissue.w+steering.x*sign(p.z)*.47+.091*steering.z*reach;
+          p.y+=stroke*reach;
+          p.x-=(.16*steering.y+.04*steering.z)*reach;
+          p.z*=1.-.17*stroke*stroke;
+          n.yz=swivel(-stroke*sign(p.z))*n.yz;
+        }
+        if(uv.y>.06 && uv.y<.14) p.z+=steering.z*.073*max(0.,p.y-.32);
+        if(uv.y>.8 && uv.y<.93) p.z+=.103*steering.z*p.y;
+      #endif
+      vec4 pt=vec4(p,1.);
+      p=vec3(dot(a,pt),dot(b,pt),dot(c,pt));
+      n=vec3(dot(a.xyz,n),dot(b.xyz,n),dot(c.xyz,n));
     #endif
-    return p;
   }
 `
 
@@ -158,17 +188,17 @@ export function finishMesh(mesh, shared, flags = {}) {
     material.defines = { ...material.defines, ...flags }
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, shared, { uMotion: motion })
+      if (material === depth) {
+        shader.vertexShader =
+          rig +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\n vec3 scratchNormal=normal; swim(transformed,scratchNormal);',
+          )
+        return
+      }
       shader.vertexShader =
         rig +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `
-        #include <begin_vertex>
-        transformed=swim(position,pulse());
-      `,
-        )
-      if (material === depth) return
-      shader.vertexShader =
         /* glsl */ `
         varying vec3 vSea;
         varying vec3 vLocal;
@@ -179,18 +209,17 @@ export function finishMesh(mesh, shared, flags = {}) {
           .replace(
             '#include <beginnormal_vertex>',
             `
-        #include <beginnormal_vertex>
-        #if !defined(REEF) && !defined(RAY)
-          float bendNormal=clamp((.29-position.x)*.30,0.,.45)*pulse().y;
-          objectNormal.xz=swivel(bendNormal*sin(pulse().x+position.x*1.56))*objectNormal.xz;
-        #endif
-      `,
+          #include <beginnormal_vertex>
+          vec3 posed=position;
+          swim(posed,objectNormal);
+        `,
           )
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=posed;')
           .replace(
             '#include <project_vertex>',
             `
         #include <project_vertex>
-        vSea=mvPosition.xyz;
+        vSea=mvPosition.xyz+cameraPosition;
         vLocal=position;
         vTissue=uv;
         vPulse=pulse();
@@ -214,19 +243,15 @@ export function finishMesh(mesh, shared, flags = {}) {
   return mesh
 }
 
-export function plate(shared) {
+export function seascape(shared) {
   const mat = new T.ShaderMaterial({
     uniforms: {
       ...shared,
-      uImage: { value: null },
-      uPrior: { value: null },
-      uPriorFrame: { value: new T.Vector2(1, 1) },
-      uCross: { value: 1 },
       uRatio: { value: 1 },
       uOffset: { value: new T.Vector2() },
-      uFrame: { value: new T.Vector2(1, 1) },
-      uSun: { value: new T.Vector2(0.72, 0.94) },
-      uPlay: { value: 0 },
+      uCliffs: { value: null },
+      uLagoon: { value: null },
+      uCross: { value: 1 },
     },
     depthTest: false,
     depthWrite: false,
@@ -237,37 +262,77 @@ export function plate(shared) {
     `,
     fragmentShader: /* glsl */ `
       varying vec2 vScreen;
-      uniform sampler2D uImage;
-      uniform sampler2D uPrior;
-      uniform vec2 uPriorFrame;
-      uniform float uCross;
       uniform sampler2D uWater;
-      uniform vec2 uSun;
+      uniform sampler2D uCliffs;
+      uniform sampler2D uLagoon;
+      uniform float uCross;
       uniform float uTime;
       uniform float uRatio;
       uniform vec2 uOffset;
-      uniform vec2 uFrame;
       uniform float uAbyss;
-      uniform float uPlay;
-      void main() {
-        // The far environment stays rigid. Moving shafts and scattered light are separate.
-        vec2 uv=(vScreen-.5)*uFrame+.5+uOffset;
-        vec3 c=texture2D(uImage,uv).rgb;
-        if (uCross<1.) {
-          vec3 old=texture2D(uPrior,(vScreen-.5)*uPriorFrame+.5+uOffset).rgb;
-          float front=1.44*uCross-.22-vScreen.y+.042*sin(vScreen.x*7.+uTime*.84);
-          float f=smoothstep(-.175,.175,front);
-          c=mix(old,c,f)+f*(1.-f)*vec3(.012,.096,.114);
+      uniform float uLive;
+
+      void main(){
+        vec2 uv=vScreen;
+        float t=uTime,d=1.-uv.y;
+        float grotto=1.-abs(uAbyss*2.-1.);
+        float trench=smoothstep(.5,1.,uAbyss);
+        float spring=1.-smoothstep(0.,.5,uAbyss);
+        float transmissionDepth=1.-.92*trench;
+        vec2 turb=texture2D(uWater,uv*vec2(uRatio*.92,.92)+uOffset+.013*t).gb-.52;
+        vec2 p=uv+uOffset*.34+.005*turb;
+        vec2 sun=vec2(.763-.485*grotto,.981-.06*grotto);
+        vec2 delta=(p-sun)*vec2(uRatio,1.);
+        float r=length(delta);
+        float dist=1.-p.y;
+        float glow=exp(-r*4.72);
+        vec3 top=mix(vec3(.012,.255,.478),vec3(.0,.487,.613),spring);
+        vec3 mid=mix(vec3(.048,.083,.283),vec3(.0,.253,.514),spring);
+        vec3 abyss=mix(vec3(.016,.018,.091),vec3(.006,.065,.175),spring);
+        vec3 c=mix(top,mid,smoothstep(-.025,.68,dist));
+        c=mix(c,abyss,smoothstep(.48,1.04,dist));
+        c+=glow*mix(vec3(.047,.396,.381),vec3(.0,.28,.342),grotto);
+        c+=vec3(.004,.073,.103)*turb.x;
+        c+=vec3(.004,.066,.112)*exp(-abs(dist-.438)*5.36);
+        c=mix(c,c*vec3(.47,.61,.72)+vec3(.046,.004,.08)*d,trench);
+
+        // Look up through a foreshortened, two-layer rippled surface.
+        float waterline=.151+.033*grotto;
+        float foreshorten=1./max(.022,waterline+.097-dist);
+        vec2 q=vec2((p.x-.5)*uRatio+.041,1.)*foreshorten*vec2(.43,.22);
+        vec4 wave=texture2D(uWater,q+.025*t*vec2(-.68,.4)+turb*.14);
+        vec4 crossWave=texture2D(uWater,q*vec2(-1.85,1.54)+vec2(.04,.019)*t+wave.gb*.169);
+        float ridge=wave.g*.72+crossWave.b*.56+.359*wave.a+.34*crossWave.a-1.01;
+        float highlights=max(0.,wave.r*(.67+crossWave.g)+crossWave.r*.56+ridge);
+        float flash=smoothstep(.56,1.32,highlights);
+        float water=smoothstep(-.04,.084,waterline-dist+ridge*.081)*(.85+.15*spring);
+        vec3 under=mix(vec3(.003,.102,.204),vec3(.045,.641,.722),clamp(.29+ridge+highlights*.44,0.,1.));
+        under+=glow*(vec3(.232,.377,.34)+vec3(.72,.633,.507)*flash);
+        under+=vec3(.106,.163,.167)*flash;
+        c=mix(c,under,water*transmissionDepth*(.89-.27*grotto));
+        float core=exp(-r*19.);
+        c+=vec3(1.09,.88,.642)*(core*(.62+highlights*.89)+exp(-r*8.5)*.21)*transmissionDepth;
+
+        // Refracted crepuscular rays sample periodic noise along the angular axis.
+        float az=(delta.x+.003*turb.x)/(.126+abs(delta.y));
+        vec4 light=texture2D(uWater,vec2(az*.789+.318+sin(t*.23)*.042,t*.021+.03*dist));
+        vec4 fine=texture2D(uWater,vec2(az*2.39-.115-t*.009,-t*.028+.23));
+        float beam=smoothstep(.326,.899,light.b*.72+light.g*.23+fine.a*.26+.18*fine.r);
+        float lobe=exp(-3.28*r)*smoothstep(-.038,.098,dist)*(1.-smoothstep(.11,.67,abs(delta.x)));
+        c+=mix(vec3(.395,.581,.49),vec3(.158,.529,.592),grotto)*lobe*transmissionDepth*(.22+beam*.87);
+        vec2 shore=(uv-.5)*.921+.5+uOffset+.0032*turb;
+        vec4 reef=texture2D(uCliffs,shore);
+        if(uCross<1.){
+          vec4 old=texture2D(uLagoon,shore);
+          float edge=1.49*uCross-.248-uv.y+.049*turb.x;
+          float f=smoothstep(-.177,.177,edge);
+          reef=mix(old,reef,f);
+          c+=f*(1.-f)*vec3(.008,.118,.168);
         }
-        vec2 fromSun=(uv-uSun)*vec2(uRatio,1.);
-        float ray=fromSun.x/(.115+abs(fromSun.y));
-        float shafts=sin(8.1*ray+uTime*.27)+.54*sin(ray*13.7-uTime*.32)+.32*sin(ray*31.+uTime*.67);
-        shafts=smoothstep(-.06,1.85,shafts)*max(.0,1.-length(fromSun)*1.24);
-        float ripple=texture2D(uWater,uv*vec2(1.34,5.1)+vec2(.012,-.024)*uTime).r;
-        float surface=smoothstep(.789,1.,uv.y)*ripple;
-        c+=vec3(.052,.114,.128)*(surface+shafts*.54)*(1.-uAbyss*.9);
-        c*=1.-(.42+.14*uPlay)*dot(vScreen-.5,vScreen-.5);
-        c*=1.-.19*uPlay;
+        c=mix(c,reef.rgb*(.97+.063*wave.r),reef.a);
+        c+=trench*vec3(.446,.085,.026)*pow(d,4.)*(.8+.117*sin(t*2.25+uv.x*9.)+turb.x);
+        c*=1.-(.426+uLive*.16)*dot(uv-.5,uv-.5);
+        c*=1.-.205*uLive;
         gl_FragColor=vec4(c,1.);
       }
     `,
@@ -332,4 +397,52 @@ export function plankton(shared) {
   points.frustumCulled = false
   points.renderOrder = 12
   return points
+}
+
+// Translucent backlighting for the medusae in deeper water. Each bell
+// contracts first. The impulse then travels down the soft tissue.
+export function medusae(geometry, shared) {
+  const shader = new T.ShaderMaterial({
+    uniforms: shared,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    vertexColors: true,
+    blending: T.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute float phase;
+      varying vec4 shine;
+      uniform float uAbyss;
+      void main(){
+        float t=phase;
+        vec3 p=position;
+        float reach=max(0.,-p.y-.045);
+        float contraction=sin(t-1.32*reach);
+        p.xz*=1.+.139*contraction;
+        p.y*=1.-.115*contraction;
+        p.x+=reach*(.137*sin(t*.839-6.6*reach)+.063*sin(t*1.66-8.4*reach+p.z*5.));
+        p.z+=.128*reach*cos(t-5.4*reach+p.x*4.1);
+        float edge=pow(1.-abs(normal.z),2.52);
+        float light=(.034+.38*uv.x+.39*edge)*(1.-.49*reach);
+        vec3 dye=mix(color,vec3(.97,.421,.737),smoothstep(.5,.99,uAbyss)*.76);
+        shine=vec4(dye,light*(.566+.125*sin(t-3.1*reach)));
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec4 shine;
+      void main(){gl_FragColor=shine;}
+    `,
+  })
+  shader.forceSinglePass = true
+  const batch = new T.InstancedMesh(geometry, shader, 6)
+  geometry.setAttribute(
+    'phase',
+    new T.InstancedBufferAttribute(new Float32Array(6), 1).setUsage(T.DynamicDrawUsage),
+  )
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  batch.frustumCulled = false
+  batch.renderOrder = -2
+  batch.count = 0
+  return batch
 }

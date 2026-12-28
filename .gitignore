@@ -4,3 +4,6 @@ dist/
 *.blend1
 .vite
 test-results/
+
+# Optional editable export from the browser geometry
+art/Niskala.blend

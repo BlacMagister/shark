@@ -95,7 +95,7 @@ export function settings(p, mobile, compat = false) {
           )
           .join('')}
       </div>
-      <p class="caption">${compat ? 'WebGL 2 tidak aktif. Kualitas mengatur ketajaman gambar dari model 3D.' : p.quality === 'auto' ? 'Resolusi dan bayangan mengikuti kinerja perangkat.' : p.quality === 'low' ? 'Resolusi lebih ringan tanpa bayangan dinamis.' : 'Detail dan bayangan tertinggi. Lebih boros baterai.'}</p>
+      <p class="caption">${compat ? 'Mode 3D ringan aktif. Kualitas mengatur ketajaman tampilan.' : p.quality === 'auto' ? 'Resolusi dan bayangan mengikuti kinerja perangkat.' : p.quality === 'low' ? 'Resolusi lebih ringan tanpa bayangan dinamis.' : 'Detail dan bayangan tertinggi. Lebih boros baterai.'}</p>
     </div>
     <button class="text-btn" data-action="close">Selesai</button>
   </section>`
@@ -233,7 +233,7 @@ export function result(run, best, foe) {
     ['Simpul', run.knots],
     ['Kombo', '×' + run.maxCombo],
   ]
-  return `<section class="panel result">
+  return `<section class="panel result ${won ? 'won' : 'lost'}">
     ${title(won ? 'Sang Busur tertangkap' : zones[run.zone].name, won ? 'Penguasa Laut' : 'Perburuan Usai')}
     <p class="caption">${won ? 'Corak Surya kini bisa kamu pakai.' : 'Kamu disergap ' + types[foe].name + '.'}</p>
     <div class="big-score">${fmt(run.score)}</div>

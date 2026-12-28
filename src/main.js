@@ -35,6 +35,8 @@ let current,
   toastId,
   active = false
 let yaw = 0,
+  lean = 0,
+  spin = 0,
   rotate = null,
   raf = 0,
   unlockFlag = false,
@@ -52,6 +54,8 @@ const setText = (node, text) => {
 const clearInput = () => {
   helm?.release()
   rotate = null
+  spin = 0
+  lean = 0
 }
 const write = () => {
   if (dirty) {
@@ -118,9 +122,23 @@ function headline(title, detail, duration = 2.6) {
   headlineUntil = sim.clock + duration
 }
 
+function spring(el, amount = 1.19) {
+  if (prefersReduced.matches || !el.animate) return
+  el.animate(
+    [
+      { transform: 'scale(1)' },
+      { transform: 'scale(' + amount + ')', offset: 0.29 },
+      { transform: 'scale(.954)', offset: 0.75 },
+      { transform: 'scale(1)' },
+    ],
+    { duration: 291, easing: 'ease-out' },
+  )
+}
+
 function updateHud() {
   const g = sim
   const lv = g.level
+  if (Number(state.lv.textContent) !== lv) spring(state.lv.parentElement)
   setText(state.lv, lv)
   if (g.health !== state.hp || state.cap !== g.maxHealth) {
     state.hp = g.health
@@ -133,10 +151,12 @@ function updateHud() {
   }
   state.growth.style.transform = 'scaleX(' + (g.xpTarget ? Math.min(1, g.xp / g.xpTarget) : 1) + ')'
   setText(state.xp, lv === 9 ? 'Puncak' : g.xp + ' / ' + g.xpTarget + ' XP')
+  if (state.score.textContent !== ui.fmt(g.score)) spring(state.score.parentElement, 1.13)
   setText(state.score, ui.fmt(g.score))
   state.combo.hidden = g.combo < 2
   if (g.combo >= 2) {
     state.combo.style.opacity = Math.min(1, g.comboTime * 1.43)
+    if (state.combo.textContent !== 'Kombo ×' + g.combo) spring(state.combo)
     setText(state.combo, 'Kombo ×' + g.combo)
   }
   if (g.clock > headlineUntil) state.area.hidden = true
@@ -148,6 +168,7 @@ function updateHud() {
     )
   const cool = g.player.cool
   state.timer.style.strokeDashoffset = String((cool / g.dashTime) * 100)
+  if (cool <= 0 && state.dash.classList.contains('wait')) spring(state.cool)
   state.dash.classList.toggle('wait', cool > 0)
   if (cool > 0) setText(state.cool, cool.toFixed(1))
   else if (!state.cool.firstElementChild) state.cool.innerHTML = icon('dash')
@@ -155,6 +176,7 @@ function updateHud() {
 
 function onEvent(e) {
   current.event(e)
+  ocean.school.event(e)
   audio.sound(e.type)
   switch (e.type) {
     case 'feed': {
@@ -393,15 +415,30 @@ function startControls() {
     const name = e.target.closest('button[data-action]')?.dataset.action
     if (name) handleAction(name)
   })
+  home.addEventListener('pointerdown', (e) => {
+    if (mode !== 'home' || e.target.closest('button') || prefersReduced.matches) return
+    if (e.clientY < innerHeight * 0.29 || e.clientY > innerHeight * 0.699) return
+    ocean.school.greet(e.clientY)
+    audio.init()
+    audio.sound('greet')
+  })
   overlay.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('[data-turn]') || e.target.closest('button')) return
-    rotate = { pid: e.pointerId, ox: e.clientX, yaw }
+    spin = 0
+    rotate = { pid: e.pointerId, ox: e.clientX, oy: e.clientY, yaw, stamp: e.timeStamp }
     overlay.setPointerCapture(e.pointerId)
   })
   overlay.addEventListener('pointermove', (e) => {
-    if (rotate?.pid === e.pointerId) yaw = rotate.yaw + (e.clientX - rotate.ox) * 0.015
+    if (rotate?.pid !== e.pointerId) return
+    const next = rotate.yaw + (e.clientX - rotate.ox) * 0.015
+    const velocity = ((next - yaw) * 1000) / Math.max(7, e.timeStamp - rotate.stamp)
+    spin = 0.37 * spin + 0.63 * Math.max(-8, Math.min(8, velocity))
+    rotate.stamp = e.timeStamp
+    yaw = next
+    lean = Math.max(-0.65, Math.min(0.65, (rotate.oy - e.clientY) * 0.007))
   })
-  overlay.addEventListener('lostpointercapture', () => {
+  overlay.addEventListener('lostpointercapture', (e) => {
+    if (rotate && e.timeStamp - rotate.stamp > 90) spin = 0
     rotate = null
   })
   window.addEventListener('resize', () => {
@@ -445,17 +482,27 @@ function tick(now) {
   // Cap the menu and frozen screens. Live input is always sampled on the next refresh.
   const stopped = !!sim && mode !== 'play'
   const delta = prev ? (now - prev) / 1000 : step
-  if (prev && delta < (stopped ? 0.12 : sim ? 0 : prefersReduced.matches ? 0.083 : 1 / 32)) return
+  const inspect = mode === 'journal' || mode === 'skins'
+  if (
+    prev &&
+    delta < (stopped ? 0.12 : sim || rotate || inspect ? 0 : prefersReduced.matches ? 0.083 : 1 / 64)
+  )
+    return
   prev = now
   const dt = Math.min(0.12, delta)
+  if (inspect && !rotate && !prefersReduced.matches) {
+    lean *= Math.exp(-5.1 * dt)
+    yaw += spin * dt
+    spin *= Math.exp(-4.25 * dt)
+  }
   if (mode === 'play' && sim) {
     elapsed += dt
     while (elapsed >= step && mode === 'play') {
       sim.step(step)
       elapsed -= step
     }
+    sim.interpolation = Math.min(1, elapsed / step)
     updateHud()
-    current.draw(dt, sim, p.skin)
     if (dirty && now - lastSave > 995) {
       write()
       lastSave = now
@@ -466,6 +513,7 @@ function tick(now) {
     }
     if (sim.started) ocean.observe(delta)
   }
+  audio.advance(sim)
   ocean.draw(dt, {
     run: sim,
     mode,
@@ -473,7 +521,10 @@ function tick(now) {
     skin: mode === 'skins' ? skin : p.skin,
     index: mode === 'journal' ? index : 0,
     drag: yaw,
+    lean,
+    reduced: prefersReduced.matches,
   })
+  if (sim && !stopped) current.draw(dt, sim, p.skin, ocean.school)
 }
 function failure(message, error) {
   console.error(error)
@@ -511,8 +562,8 @@ async function bootGame() {
       const { Ocean } = await import('./ocean.js')
       ocean = new Ocean(canvas, p.quality, { context })
     } else {
-      const { PaintedOcean } = await import('./compat.js')
-      ocean = new PaintedOcean(canvas, p.quality, p.skin)
+      const { SoftwareOcean } = await import('./compat.js')
+      ocean = new SoftwareOcean(canvas, p.quality)
     }
   } catch (err) {
     failure('Grafis belum siap. Periksa koneksi lalu coba lagi.', err)
@@ -546,13 +597,11 @@ async function bootGame() {
     ready = true
     // Keep the first frame independent of optional offline storage.
     if (import.meta.env.PROD && mobile && 'serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register(ocean.compat ? './sw.js?compat' : './sw.js', { scope: './', updateViaCache: 'none' })
-        .catch(() => {})
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {})
     }
     if (waitingFor && mode === 'home') handleAction(waitingFor)
   } catch (err) {
-    failure('Aset laut belum termuat. Periksa koneksi lalu coba lagi.', err)
+    failure('Laut belum bisa dibentuk. Coba lagi.', err)
   }
 }
 bootGame()
